@@ -17,15 +17,17 @@ data "aws_bedrock_inference_profile" "sonnet" {
   inference_profile_id = "us.anthropic.claude-sonnet-4-6"
 }
 
-# The site host is the Elastic IP with dashes under sslip.io, so Caddy can get a certificate
-# without a domain. The address is allocated apart from the instance so user data can name it.
+# The site is served at the domain, whose A records (at Porkbun, outside Terraform) point to this
+# Elastic IP. The address is allocated apart from the instance so user data can name it, and its
+# sslip.io name keeps answering, redirected, for links shared before the domain.
 resource "aws_eip" "app" {
   domain = "vpc"
   tags   = { Name = "hausy" }
 }
 
 locals {
-  site_host = "${replace(aws_eip.app.public_ip, ".", "-")}.sslip.io"
+  site_host  = "hausy.xyz"
+  sslip_host = "${replace(aws_eip.app.public_ip, ".", "-")}.sslip.io"
 }
 
 resource "aws_security_group" "app" {
@@ -169,7 +171,7 @@ resource "aws_instance" "app" {
   vpc_security_group_ids = [aws_security_group.app.id]
   iam_instance_profile   = aws_iam_instance_profile.app.name
   # User data runs on first boot only, so changing it replaces the instance; redeploy afterwards.
-  user_data                   = templatefile("${path.module}/user_data.sh", { site_host = local.site_host })
+  user_data                   = templatefile("${path.module}/user_data.sh", { site_host = local.site_host, sslip_host = local.sslip_host })
   user_data_replace_on_change = true
 
   # Standard credits: a busy CPU throttles instead of billing surplus credits.

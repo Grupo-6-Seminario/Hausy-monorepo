@@ -21,6 +21,10 @@ ${site_host} {
 		flush_interval -1
 	}
 }
+
+www.${site_host}, ${sslip_host} {
+	redir https://${site_host}{uri} permanent
+}
 EOF
 
 cat > /etc/systemd/system/caddy.service <<'EOF'

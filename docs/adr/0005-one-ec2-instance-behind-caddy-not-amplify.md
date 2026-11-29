@@ -25,6 +25,8 @@ through S3 and SSM with `scripts/deploy.sh`; there is no SSH.
 ## Consequences
 
 - One instance is a single point of failure, which a course demo accepts.
-- The site URL is the Elastic IP under `sslip.io`. A domain would replace it without other changes.
+- The site URL was first the Elastic IP under `sslip.io`. Since 2026-11-29 it is `hausy.xyz`, registered at
+  Porkbun, whose apex A record points to the Elastic IP; `www` and the `sslip.io` name redirect to it.
+  DNS stays at Porkbun, outside Terraform.
 - About 32 USD a month gross, paid from the Free plan credits; the budget alert is at 40 USD. The
   stack is destroyed with `terraform destroy` when the course ends.
