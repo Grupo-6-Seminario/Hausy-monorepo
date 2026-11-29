@@ -6,32 +6,48 @@ The authoritative shared process is [workflow](workflow.md); task-specific verif
 
 ## Baseline inventory
 
-The audit found 61 distinct original project skills. One is removed and one is added, plus teammate onboarding and live app verification, leaving 63 active skills. Every original skill has a route or exclusion below.
+The audit found 61 distinct original project skills. One is removed and one is added, plus teammate onboarding and live app verification, leaving 63 active skills. Nineteen Emil Kowalski frontend skills pinned from `emilkowalski/skills` bring the total to 82. Every skill has a route or exclusion below.
 
 | Skill | Activation | Flow |
 | --- | --- | --- |
 | `wizard` | User invoked | Teammate onboarding through docs/SETUP.md; restore skills and verify requested components. |
 | `amazon-bedrock` | Conditional | Explicit Bedrock/AgentCore work only; authentication and mutations retain approval gates. |
+| `animate` | Conditional | Building new web motion or transitions; BADESIGN and the existing interface still govern. |
+| `animate-expo` | Conditional | React Native or Expo motion only; the project has no native app today. |
+| `animation-performance` | Conditional | Janky or frame-dropping animation, or choosing which properties to animate. |
+| `animation-vocabulary` | Conditional | User describes a motion effect without knowing its name. |
+| `apple-design` | Conditional | Gesture-driven UI, springs, materials, or Apple-style motion references. |
 | `architect` | Conditional | Substantial structural changes or unclear interface ownership. |
 | `arena` | Conditional | Materially different designs warrant comparison; bounded sequential alternatives. |
+| `ask-emil` | User invoked | Router over the Emil Kowalski skills; the chosen skill then follows its own route. |
+| `ask-sonner` | Conditional | Work with the Sonner toast library; not installed today, so adding it follows `pick-ui-library` and approval. |
 | `automate-me` | User invoked | Capture preferences as a local mode; approval before edits, no publication. |
 | `badesign-skill` | Required | Every UI task; approved brief and existing product context, live visual proof. |
 | `blast-radius` | Conditional | Shared contracts, persistence, authentication, or search semantics; executable downstream proof. |
+| `break-ui` | Conditional | Stress-test a component with worst-case data; report breakages with fixes. |
 | `bro` | Conditional | User asks for a plain-language restatement. |
+| `choreograph` | Conditional | Several elements animate together; decide order, overlap, and what stays still. |
 | `code-review` | Required | Substantial code changes automatically; also requested review. Parent plus one worker; normal local skill, not paid Claude service. |
 | `codebase-design` | Required | Understand affected modules, ownership, and verification boundaries at task start. |
 | `create-verification-skill` | User invoked | Create a reproducible live verification flow; execute representative journey. |
 | `deslop` | Required | Final code-diff cleanup; preserve behavior and useful comments. |
 | `diagnosing-bugs` | Required | Reported failure, regression, or slowness; executed reproduction before repair. |
 | `domain-modeling` | Conditional | Resolve domain terminology or qualifying ADR decisions; CONTEXT.md remains a glossary. |
+| `emil-design-eng` | Conditional | UI polish, component detail, or motion decisions; `badesign-skill` remains the required UI skill. |
 | `figure-it-out` | Conditional | Large multi-part work without a narrower suitable workflow. |
+| `find-animation-opportunities` | Conditional | User asks where motion would help; read-only proposals. |
+| `gestures` | Conditional | Drag, swipe, fling, sheet, or hold interactions. |
 | `grill-with-docs` | Conditional | Unresolved feature/design decisions or explicit interview request; grilling plus domain-modeling. |
 | `grilling` | Conditional | Decision-tree interview; complete numbered frontier, recommendations, conflict resolution, confirmation. |
 | `how` | Conditional | Behavior, ownership, placement, or substantial-flow investigation. |
+| `improve-animations` | User invoked | Codebase-wide motion audit; read-only plans, user selects before implementation. |
 | `improve-codebase-architecture` | User invoked | Broader architecture investigation; user selects opportunity before implementation. |
 | `interrogate` | User invoked | Adversarial scrutiny; preserve disagreements and avoid automatic changes. |
+| `learn-taste` | User invoked | Turn design corrections into rules in frontend/AGENTS.md, a project skill, a lint, or a test; never create frontend/DESIGN.md. |
 | `maintain-verification-skill` | User invoked | Repair verification docs/harness; report product regressions separately. |
+| `mobile-native` | Conditional | Mobile web feel: hover, tap highlight, viewport height, input zoom, safe areas. |
 | `no-comments` | User invoked | Focused comment review; retain useful function and key-decision comments. |
+| `pick-ui-library` | Conditional | A task needs a UI component such as a toast, drawer, or menu; reuse installed dependencies first. |
 | `ponytail` | Required | Every implementation, including fixes and refactors; shortest correct approved solution. |
 | `poteto-mode` | User invoked | Optional adapted playbooks for deeper investigation, performance, prototypes, pause/resume, or instruction evaluation. |
 | `principle-attack-the-premise` | Conditional | Two failed fixes sharing one premise; gather actor/state evidence before another fix. |
@@ -57,9 +73,12 @@ The audit found 61 distinct original project skills. One is removed and one is a
 | `principle-subtract-before-you-add` | Conditional | Addition/refactor; remove relevant dead paths before adding complexity. |
 | `principle-test-behavior-not-implementation` | Conditional | Any test decision; real boundary and independent expected result. |
 | `principle-type-system-discipline` | Conditional | Types and signatures; practical invariants and boundary parsing without speculative machinery. |
+| `prototype` | User invoked | Several UI variants behind a switcher; local exploration within an approved brief. |
 | `recall` | Conditional | Resume work; verify history against current repository state. |
 | `reflect` | User invoked | Review session lessons; local recommendations and backlog; approval before skill edits. |
+| `remove-animations` | User invoked | Remove unneeded motion; subtracts only, within the requested scope. |
 | `research` | Conditional | External facts or primary-source investigation; cited local report. |
+| `review-animations` | Conditional | Reviewing motion in a diff; complements `code-review`. |
 | `ship` | User invoked | Only explicit ship invocation commits, pushes, or creates/updates ready PRs into dev. |
 | `show-me` | Conditional | Helpful concise visualization; required PR diagram inside explicitly invoked ship. |
 | `show-me-your-work` | Conditional | Long, unattended, or multi-phase work; local decision trail. |

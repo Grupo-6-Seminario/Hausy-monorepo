@@ -38,7 +38,7 @@ node .claude/skills/verify/scripts/stack.mjs doctor
 
 ## 3. Drive
 
-`scripts/journey.mjs` is the representative drive and the template for new ones. It signs up a new searcher, declares a qualification, finds Soler 5818 showing "Cumplís lo que pide" in Palermo, and opens the three listings in Monserrat that refuse a garantía propietaria.
+`scripts/journey.mjs` is the representative drive and the template for new ones. It signs up a new searcher, answers the Entrevista breve from "Sumá tu garantía e ingresos", finds Soler 5818 showing "Cumplís lo que pide" in Palermo, and opens the three listings in Monserrat that refuse a garantía propietaria.
 
 ```sh
 node .claude/skills/verify/scripts/journey.mjs

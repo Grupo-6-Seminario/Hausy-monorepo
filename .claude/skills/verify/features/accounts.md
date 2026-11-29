@@ -18,4 +18,4 @@ The search page header always shows "Ingresar", even when signed in, because the
 - **Sign up:** the "sign up" step in `scripts/journey.mjs`.
 - **Sign in:** use the realtor `inmobiliaria@journeys.test` with password `journeys-realtor`.
 
-**Automated:** `frontend/app/auth-experience.test.tsx` and both whole-stack journeys.
+**Automated:** `frontend/app/auth-experience.test.tsx`, the searcher journey's sign-up and its sign-in from a second browser, and the realtor sign-in in every whole-stack journey.

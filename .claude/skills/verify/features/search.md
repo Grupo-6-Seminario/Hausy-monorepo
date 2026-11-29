@@ -1,6 +1,6 @@
 # Search conversation and results
 
-**User sees:** on `/`, the prompt "¿Qué estás buscando?". Sending a message moves the conversation into a side panel. That panel shows "Tu búsqueda" chips, the searcher's turns and Hausy's reply. Results appear as property cards under "Selección actual". After a first search, the prompt becomes "Sumá a tu búsqueda", and the header gains "Ver selección (N)".
+**User sees:** on `/`, the prompt "¿Qué estás buscando?". Sending a message moves the conversation into a side panel. That panel shows "Tu búsqueda" chips, the searcher's turns and Hausy's reply. Results appear as property cards under "N departamentos", grouped by eligibility (see [eligibility.md](eligibility.md)), and end with "Seguir la conversación con Hausy". After a first search, the prompt becomes "Sumá a tu búsqueda", and the header gains "Ver selección (N)". The first results also open the Entrevista breve; click "Saltar" to reach the cards.
 
 **Source:**
 - `frontend/app/components/search-experience.tsx`, `property-list.tsx`, `property-card.tsx`, `agent-reply.tsx`

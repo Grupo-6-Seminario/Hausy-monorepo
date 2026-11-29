@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The representative drive, and the template for new ones: a new searcher
-// signs up, declares a qualification, finds a listing that accepts it, and
-// opens the listings that refuse it. Each step saves a screenshot.
+// signs up, answers the Entrevista breve, finds a listing that accepts the
+// answers, and opens the listings that refuse them. Each step saves a
+// screenshot.
 //
 //	node .claude/skills/verify/scripts/journey.mjs
 //
@@ -60,14 +61,15 @@ try {
   });
 
   await step('declare qualification', async () => {
-    const answer = (fact, choice) => page.getByRole('group', { name: fact }).getByText(choice).click();
-    await answer('Garantía', 'Garantía propietaria');
-    await answer('¿Podés comprobar tus ingresos?', 'Sí');
-    await answer('Mascotas', 'Ninguna');
-    await page.getByLabel('Ingresos mensuales').selectOption({ label: 'Más de $3.000.000' });
-    const use = page.getByRole('button', { name: 'Usar estos datos' });
-    await use.click();
-    await expect(use).toBeHidden();
+    await page.getByRole('button', { name: 'Sumá tu garantía e ingresos' }).click();
+    // One question per step; each answer moves on, and the last one closes it.
+    const interview = page.getByRole('dialog');
+    await interview.getByRole('button', { name: 'Propietaria' }).click();
+    await interview.getByRole('button', { name: 'Sí', exact: true }).click();
+    await interview.getByRole('button', { name: 'Más de $3M' }).click();
+    await interview.getByRole('button', { name: 'No', exact: true }).click();
+    await expect(interview).toBeHidden();
+    await expect(page.getByText('Garantía propietaria · ingresos comprobables · sin mascotas · Más de $3M')).toBeVisible();
   });
 
   await step('eligible in Palermo', async () => {
