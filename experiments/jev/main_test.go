@@ -28,7 +28,7 @@ func fakeGateway(t *testing.T) (*httptest.Server, *[]string) {
 func TestProviderRequestsNeverContainCaseLabels(t *testing.T) {
 	server, bodies := fakeGateway(t)
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"-provider=jev", "-gateway=" + server.URL, "-inventory=../../data/listings.parsed.jsonl", "-cases=cases.json"}, &out); err != nil {
+	if err := run(context.Background(), []string{"-provider=jev", "-gateway=" + server.URL, "-inventory=testdata/inventory.jsonl", "-cases=cases.json"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if len(*bodies) == 0 {
@@ -45,7 +45,7 @@ func TestProviderRequestsNeverContainCaseLabels(t *testing.T) {
 
 func TestFrozenSmokeCasesRunWithoutNetworkOnBaseline(t *testing.T) {
 	var out bytes.Buffer
-	err := run(context.Background(), []string{"-provider=baseline", "-inventory=../../data/listings.parsed.jsonl", "-cases=cases.json"}, &out)
+	err := run(context.Background(), []string{"-provider=baseline", "-inventory=testdata/inventory.jsonl", "-cases=cases.json"}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestFrozenSmokeCasesRunWithoutNetworkOnBaseline(t *testing.T) {
 func TestProviderFailureIsReportedPerCaseWithoutStopping(t *testing.T) {
 	server, bodies := fakeGateway(t)
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"-provider=jev", "-gateway=" + server.URL, "-inventory=../../data/listings.parsed.jsonl", "-cases=cases.json"}, &out); err != nil {
+	if err := run(context.Background(), []string{"-provider=jev", "-gateway=" + server.URL, "-inventory=testdata/inventory.jsonl", "-cases=cases.json"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	var report struct {
@@ -109,7 +109,7 @@ func TestNeedsReviewNeverCountsAsAPassedCase(t *testing.T) {
 	defer server.Close()
 	t.Setenv("AI_GATEWAY_API_KEY", "test-key")
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"-provider=jev", "-gateway=" + server.URL, "-inventory=../../data/listings.parsed.jsonl", "-cases=cases.json"}, &out); err != nil {
+	if err := run(context.Background(), []string{"-provider=jev", "-gateway=" + server.URL, "-inventory=testdata/inventory.jsonl", "-cases=cases.json"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	var report struct {

@@ -49,6 +49,7 @@ deduplication is deliberately not attempted yet.
 | `parking_spaces` | integer | yes | *cocheras* |
 | `age_years` | integer | yes | `0` = *a estrenar*; NULL if under construction |
 | `floor` | text | yes | text, not a number: `PB`, `7`, `10 A` |
+| `image_url` | text | yes | the main photo on the portal's CDN (`og:image`), hotlinked by the result card; NULL shows a placeholder |
 | `scraped_at` | timestamptz | no | |
 | `parsed_at` | timestamptz | yes | NULL = attributes were never extracted for this row |
 | `parser_model` | text | yes | which model produced the attributes |

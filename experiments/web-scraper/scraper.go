@@ -25,7 +25,7 @@ var (
 )
 
 const (
-	propertiesPerNeighborhood = 100
+	propertiesPerNeighborhood = 150
 	scrapeWorkers             = 2
 	outputFile                = "../../data/listings.jsonl"
 	pageTimeout               = 90 * time.Second
@@ -63,7 +63,9 @@ type Property struct {
 	PriceText    string            `json:"price_text,omitempty"`
 	ExpensesText string            `json:"expenses_text,omitempty"`
 	Features     map[string]string `json:"features,omitempty"`
-	ScrapedAt    time.Time         `json:"scraped_at"`
+	// Image is the listing's main photo on the portal's CDN.
+	Image     string    `json:"image,omitempty"`
+	ScrapedAt time.Time `json:"scraped_at"`
 }
 
 // extraction is the shape returned by extractScript.
@@ -76,12 +78,19 @@ type extraction struct {
 	PriceText    string            `json:"priceText"`
 	ExpensesText string            `json:"expensesText"`
 	Features     map[string]string `json:"features"`
+	Image        string            `json:"image"`
 }
 
 var neighborhoods = []Neighborhood{
 	{Name: "congreso", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-congreso.html"},
 	{Name: "palermo", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-palermo.html"},
 	{Name: "monserrat", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-monserrat.html"},
+	// Names match internal/intake's barrio vocabulary, which the search keys on.
+	{Name: "recoleta", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-recoleta.html"},
+	{Name: "belgrano", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-belgrano.html"},
+	{Name: "caballito", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-caballito.html"},
+	{Name: "villa crespo", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-villa-crespo.html"},
+	{Name: "san telmo", URL: "https://www.zonaprop.com.ar/departamentos-alquiler-san-telmo.html"},
 }
 
 func startBrowser() (*rod.Browser, *launcher.Launcher, error) {
@@ -243,7 +252,13 @@ func collectProperties(browser *rod.Browser, neighborhood Neighborhood) ([]Prope
 			}
 		}
 
+		// A barrio with fewer listings than the target keeps what it has
+		// rather than failing the whole run.
 		if len(properties) == previousCount {
+			if len(properties) > 0 {
+				fmt.Printf("%s: only %d listings, keeping them\n", neighborhood.Name, len(properties))
+				break
+			}
 			return nil, fmt.Errorf("%s page %d contained no new properties", neighborhood.Name, pageNumber)
 		}
 	}
@@ -424,6 +439,11 @@ const extractScript = `() => {
 		description: description ? description.innerText.trim() : '',
 		priceText: textOf('#article-container .price-value span'),
 		expensesText: textOf('#article-container .price-expenses'),
+		// The main photo: the share image, else the structured data's.
+		image: (document.querySelector('meta[property="og:image"]') || {}).content ||
+			Array.from(document.querySelectorAll('script[type="application/ld+json"]'))
+				.map(s => { try { return JSON.parse(s.textContent).image; } catch { return ''; } })
+				.find(image => typeof image === 'string' && image) || '',
 		features: {
 			'superficie total': iconFeature('stotal'),
 			'superficie cubierta': iconFeature('scubierta'),
@@ -466,6 +486,7 @@ func scrapeProperty(page *rod.Page, property *Property) error {
 	property.PriceText = found.PriceText
 	property.ExpensesText = found.ExpensesText
 	property.Features = dropEmpty(found.Features)
+	property.Image = found.Image
 	property.ScrapedAt = time.Now().UTC()
 	return nil
 }

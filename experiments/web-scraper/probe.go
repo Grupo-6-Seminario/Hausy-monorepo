@@ -37,6 +37,18 @@ const probeScript = `() => {
 		publisher: pick('#reactPublisherData'),
 		agencyLead: (document.querySelector('[data-qa="linkMicrositioAnuncianteLeads"], [data-qa="linkMicrositioAnunciante"]') || {}).innerText || '',
 		longDescription: (document.querySelector('#longDescription') || {}).innerText || '',
+		// Where the photos are: every image the page loads from the CDN, with
+		// the nearest ancestors that name it, plus the share image.
+		images: Array.from(document.querySelectorAll('img'))
+			.map(img => ({ src: img.currentSrc || img.src, srcset: img.getAttribute('srcset') || '', alt: img.alt || '',
+				path: [img.parentElement, img.parentElement && img.parentElement.parentElement, img.closest('[id], [data-qa]')]
+					.filter(Boolean).map(el => el.tagName + '#' + (el.id || '') + '[' + (el.getAttribute('data-qa') || '') + ']') }))
+			.filter(img => /zonapropcdn|naventcdn/.test(img.src)),
+		ogImage: (document.querySelector('meta[property="og:image"]') || {}).content || '',
+		jsonLdImages: Array.from(document.querySelectorAll('script[type="application/ld+json"]'))
+			.map(s => { try { const d = JSON.parse(s.textContent); return d.image || (d['@graph'] || []).map(g => g.image).filter(Boolean); } catch { return null; } })
+			.filter(Boolean),
+		listingLinks: Array.from(document.querySelectorAll('a[href*="/propiedades/clasificado/"]'), a => a.href).slice(0, 5),
 	};
 }`
 

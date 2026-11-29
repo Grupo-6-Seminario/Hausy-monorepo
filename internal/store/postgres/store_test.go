@@ -132,6 +132,7 @@ func sampleListing() listing.Listing {
 		Bedrooms:     intPtr(1),
 		Bathrooms:    intPtr(1),
 		Floor:        "7",
+		Image:        "https://imgar.zonapropcdn.com/avisos/1/720x532/1.jpg",
 		ScrapedAt:    time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC),
 		ParserModel:  "test-model",
 		Attributes: []listing.Attribute{
@@ -172,6 +173,9 @@ func TestSave_RoundTripsAListing(t *testing.T) {
 	}
 	if got.Bedrooms == nil || *got.Bedrooms != 1 {
 		t.Errorf("Bedrooms = %v, want 1", got.Bedrooms)
+	}
+	if got.Image != want.Image {
+		t.Errorf("Image = %q, want %q", got.Image, want.Image)
 	}
 	// Attributes come back ordered by (type, value), not in insertion order.
 	if len(got.Attributes) != 2 {

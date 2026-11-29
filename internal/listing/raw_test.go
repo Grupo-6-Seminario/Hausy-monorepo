@@ -165,6 +165,7 @@ func TestNormalize_CarriesIdentityFieldsThrough(t *testing.T) {
 		Address:      "Thames 1234",
 		Description:  "Depto.",
 		Operation:    "alquiler",
+		Image:        " https://imgar.zonapropcdn.com/avisos/1/720x532/1.jpg ",
 		ScrapedAt:    scrapedAt,
 	})
 
@@ -182,6 +183,9 @@ func TestNormalize_CarriesIdentityFieldsThrough(t *testing.T) {
 	}
 	if !got.ScrapedAt.Equal(scrapedAt) {
 		t.Errorf("ScrapedAt = %v, want %v", got.ScrapedAt, scrapedAt)
+	}
+	if got.Image != "https://imgar.zonapropcdn.com/avisos/1/720x532/1.jpg" {
+		t.Errorf("Image = %q", got.Image)
 	}
 }
 

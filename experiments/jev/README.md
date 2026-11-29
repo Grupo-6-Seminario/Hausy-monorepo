@@ -28,14 +28,16 @@ claims absent from parsed attributes. These are expected baseline limitations,
 not evidence about Jev accuracy. Tests validate harness behavior, not that every
 baseline answer matches the semantic gold label.
 
-Frozen inventory: 300 rows (100 Congreso, 100 Palermo, 100 Monserrat).
+The original run used the September 2026 inventory: 300 rows (100 Congreso, 100 Palermo, 100 Monserrat).
 SHA-256: `36badfa2d40fab0864eb8c76319ae7de432224b5317c081abfe94cb57c13680a`.
 Caballito has no rows in this snapshot: Palermo/Caballito tests must report
 Caballito as empty, while Congreso/Monserrat exercises two populated branches.
 
 ## Protocol
 
-1. Freeze the SHA-256 of `data/listings.parsed.jsonl` and load rows by exact URL.
+1. Freeze the SHA-256 of the inventory and load rows by exact URL. The tests read
+   `testdata/inventory.jsonl`, the one September row the real case resolves, because
+   `data/` now holds a newer catalog.
 2. Read `cases.json`; expected answers never enter the provider request.
 3. Send full listing prose as state to Gateway `/v1/evaluate` with
    `typesafe-ai/jev`, one Choice per criterion using the four contract labels.

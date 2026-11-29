@@ -167,7 +167,9 @@ aws s3api get-bucket-encryption --bucket "$BUCKET"   # confirms default SSE-S3 (
 
 The app runs on one EC2 instance behind Caddy, with Postgres on RDS (`infra/app.tf`). Apply
 follows the review rules above. Then set the AI Gateway key, which Terraform never stores, and
-deploy. `--seed` also loads the committed listings; use it on the first deploy.
+deploy. `--seed` also replaces the catalog with the committed listings: accounts stay, but every
+listing is reloaded and the demo agency is seeded again. Use it on the first deploy and after a
+new scrape.
 
 ```bash
 terraform -chdir=infra init

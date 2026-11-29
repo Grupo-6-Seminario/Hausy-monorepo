@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, House } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
 
 import { recordContactIntent, stableListingID } from '@/lib/contact-intent';
@@ -293,6 +293,7 @@ export function PropertyCard({
     eligibility,
     managed,
     qualitative_fit,
+    image,
   } = listing;
   const barrio = requirementLabel({ type: 'neighborhood', value: neighborhood });
   const { street, place } = splitAddress(address, barrio);
@@ -331,6 +332,9 @@ export function PropertyCard({
     () => (listingID ? inquiredThisVisit.has(listingID) : false),
   );
   const actionsRef = useRef<HTMLDivElement>(null);
+  // A photo the CDN no longer serves falls back to the placeholder.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const showPhoto = Boolean(image) && failedImage !== image;
   // Someone a strict requirement rules out cannot send one (CONTEXT.md, Inquiry).
   const takesInquiries =
     managed && listingID && eligibility?.state !== 'ineligible';
@@ -406,6 +410,20 @@ export function PropertyCard({
       className={cn('property-card', className)}
       data-state={eligibility?.state}
     >
+      <div className="property-card-photo">
+        {showPhoto ? (
+          <img
+            src={image}
+            alt={street ? `Foto de ${street}` : 'Foto de la propiedad'}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setFailedImage(image ?? null)}
+          />
+        ) : (
+          <House aria-hidden="true" />
+        )}
+      </div>
       <header className="property-card-header">
         <div className="listing-title">
           {rank != null ? <span className="listing-rank">#{rank}</span> : null}

@@ -95,10 +95,10 @@ INSERT INTO listings (
 	source, url, neighborhood, agency_id, address, description,
 	operation, price_amount, price_currency, expenses_amount, expenses_currency,
 	total_area_m2, covered_area_m2, rooms, bedrooms, bathrooms, parking_spaces,
-	age_years, floor, scraped_at, parsed_at, parser_model, quality_status
+	age_years, floor, scraped_at, parsed_at, parser_model, image_url, quality_status
 ) VALUES (
 	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-	$12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 'pending'
+	$12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, 'pending'
 )
 ON CONFLICT (url) DO UPDATE SET
 	source = EXCLUDED.source,
@@ -122,6 +122,7 @@ ON CONFLICT (url) DO UPDATE SET
 	scraped_at = EXCLUDED.scraped_at,
 	parsed_at = EXCLUDED.parsed_at,
 	parser_model = EXCLUDED.parser_model,
+	image_url = EXCLUDED.image_url,
 	ingested_at = now()
 RETURNING id`
 
@@ -147,7 +148,7 @@ func (s *Store) Save(ctx context.Context, item listing.Listing) error {
 			item.Expenses.Amount, nullable(item.Expenses.Currency),
 			item.TotalAreaM2, item.CoveredAreaM2, item.Rooms, item.Bedrooms, item.Bathrooms,
 			item.ParkingSpaces, item.AgeYears, nullable(item.Floor),
-			item.ScrapedAt, item.ParsedAt, nullable(item.ParserModel),
+			item.ScrapedAt, item.ParsedAt, nullable(item.ParserModel), nullable(item.Image),
 		).Scan(&listingID)
 		if err != nil {
 			return fmt.Errorf("postgres: save listing %s: %w", item.URL, err)
@@ -197,7 +198,7 @@ const listingColumns = `l.source, l.url, l.neighborhood, COALESCE(a.name, ''), C
        l.total_area_m2, l.covered_area_m2, l.rooms, l.bedrooms, l.bathrooms,
        l.parking_spaces, l.age_years, COALESCE(l.floor, ''),
        l.scraped_at, l.parsed_at, COALESCE(l.parser_model, ''), l.id,
-       l.owner_user_id IS NOT NULL`
+       l.owner_user_id IS NOT NULL, COALESCE(l.image_url, '')`
 
 const selectListing = `
 SELECT ` + listingColumns + `
@@ -215,7 +216,7 @@ func listingTargets(item *listing.Listing) []any {
 		&item.TotalAreaM2, &item.CoveredAreaM2, &item.Rooms, &item.Bedrooms, &item.Bathrooms,
 		&item.ParkingSpaces, &item.AgeYears, &item.Floor,
 		&item.ScrapedAt, &item.ParsedAt, &item.ParserModel, &item.ID,
-		&item.Managed,
+		&item.Managed, &item.Image,
 	}
 }
 
