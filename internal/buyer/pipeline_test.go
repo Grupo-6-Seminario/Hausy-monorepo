@@ -586,3 +586,36 @@ func TestChatQualificationReplacesSingleChoicesAndExclusiveNone(t *testing.T) {
 		})
 	}
 }
+
+// manyInPalermo is a search with n listings the searcher qualifies for.
+func manyInPalermo(n int) stock {
+	var candidates []eligibility.Candidate
+	for i := range n {
+		candidates = append(candidates, candidate(fmt.Sprintf("listing-%02d", i), "palermo", 500000+float64(i), propietariaOnly))
+	}
+	return stock{byHood: map[string][]eligibility.Candidate{"palermo": candidates}}
+}
+
+// The shortlist shows every match up to fifty, ranked in order.
+func TestASearchShowsUpToFiftyMatches(t *testing.T) {
+	agent := buyer.NewAgent(&fakePlanner{plans: []intake.Plan{palermoPlan("relevance")}}, manyInPalermo(60), &fakeWriter{})
+	resp := turn(t, agent, "Alquiler en Palermo", eligibility.Qualification{"guarantee": {"propietaria"}})
+	if len(resp.Listings) != 50 || resp.Listings[49].Rank != 50 {
+		t.Fatalf("want 50 listings ranked 1 to 50, got %d", len(resp.Listings))
+	}
+}
+
+// The writer explains the first five of a long shortlist; a question about
+// the listings lets it read up to twenty of them.
+func TestTheWriterReadsFiveListingsAndTwentyForAQuestion(t *testing.T) {
+	asked := palermoPlan("relevance")
+	asked.Intent = "ask_about_listing"
+	w := &fakeWriter{}
+	agent := buyer.NewAgent(&fakePlanner{plans: []intake.Plan{palermoPlan("relevance"), asked}}, manyInPalermo(30), w)
+	q := eligibility.Qualification{"guarantee": {"propietaria"}}
+	turn(t, agent, "Alquiler en Palermo", q)
+	turn(t, agent, "¿cuál tiene balcón?", q)
+	if got := []int{len(w.packets[0].Shown), len(w.packets[1].Shown)}; !slices.Equal(got, []int{5, 20}) {
+		t.Fatalf("want the writer to read 5 and then 20 listings, got %v", got)
+	}
+}

@@ -84,8 +84,16 @@ func WithMatching(classifier matching.Classifier) Option {
 	return func(agent *DefaultAgent) { agent.pipeline.matcher = classifier }
 }
 
-// maxShown matches the old search page size.
-const maxShown = 10
+// The shortlist shows up to maxShown matches. The writer reads the first
+// writerReads of them, and up to writerAnswers for a question about the
+// listings: each one carries its whole description into the prompt.
+// maxRefused bounds what an empty search offers instead (specs/009).
+const (
+	maxShown      = 50
+	writerReads   = 5
+	writerAnswers = 20
+	maxRefused    = 10
+)
 
 var section = map[eligibility.State]int{eligibility.Eligible: 0, eligibility.ConditionallyEligible: 1, eligibility.Unknown: 2}
 
@@ -236,10 +244,11 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 		slog.Int("branches", len(plan.Branches)), slog.Int("shown", shown), slog.Int("hidden", hidden),
 		slog.Int("relaxations", len(relaxations)), slog.Int64("duration_ms", time.Since(searchStarted).Milliseconds()))
 	packet.Relaxations = relaxations
-	packet.Shown = results
-	if plan.Intent != "ask_about_listing" && len(results) > 3 {
-		packet.Shown = results[:3]
+	reads := writerReads
+	if plan.Intent == "ask_about_listing" {
+		reads = writerAnswers
 	}
+	packet.Shown = results[:min(len(results), reads)]
 
 	if events.Results != nil {
 		events.Results(TurnResponse{Qualification: q, Requirements: packet.Requirements, Listings: results, Relaxations: relaxations, HiddenIneligible: packet.Hidden, Ineligible: ineligible})
@@ -391,8 +400,8 @@ func closestRefused(refused []scored, sort string) []Result {
 		}
 		return cmp.Compare(a.result.URL, b.result.URL)
 	})
-	if len(refused) > maxShown {
-		refused = refused[:maxShown]
+	if len(refused) > maxRefused {
+		refused = refused[:maxRefused]
 	}
 	out := make([]Result, len(refused))
 	for i, r := range refused {
