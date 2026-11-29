@@ -619,3 +619,64 @@ func TestTheWriterReadsFiveListingsAndTwentyForAQuestion(t *testing.T) {
 		t.Fatalf("want the writer to read 5 and then 20 listings, got %v", got)
 	}
 }
+
+// cappedStock applies the search's price ceiling, as the store does.
+type cappedStock struct{ stock }
+
+func (f cappedStock) Candidates(ctx context.Context, q search.Query) ([]eligibility.Candidate, error) {
+	all, _ := f.stock.Candidates(ctx, q)
+	var out []eligibility.Candidate
+	for _, c := range all {
+		if q.MaxPrice == nil || *c.Listing.Price.Amount <= *q.MaxPrice {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// A rent far under its barrio's price per m² carries an alert, measured
+// against the whole barrio rather than the rents under the searcher's ceiling.
+func TestASearchFlagsARentFarUnderItsBarrio(t *testing.T) {
+	sized := func(url string, price float64) eligibility.Candidate {
+		c := candidate(url, "palermo", price, propietariaOnly)
+		c.Listing.Operation, c.Listing.CoveredAreaM2 = "alquiler", new(50.0)
+		return c
+	}
+	hood := []eligibility.Candidate{sized("cheap", 300000), sized("fair", 700000)}
+	for i := range 5 {
+		hood = append(hood, sized(fmt.Sprintf("market-%d", i), 800000))
+	}
+	plan := palermoPlan("relevance")
+	plan.Branches[0].Currency, plan.Branches[0].MaxPrice = "ARS", new(700000.0)
+	agent := buyer.NewAgent(&fakePlanner{plans: []intake.Plan{plan}}, cappedStock{stock{byHood: map[string][]eligibility.Candidate{"palermo": hood}}}, &fakeWriter{})
+	resp := turn(t, agent, "Alquiler en Palermo hasta 700 mil", eligibility.Qualification{"guarantee": {"propietaria"}})
+	alerts := map[string]*listing.PriceAlert{}
+	for _, r := range resp.Listings {
+		alerts[r.URL] = r.PriceAlert
+	}
+	if len(alerts) != 2 || alerts["cheap"] == nil || alerts["cheap"].BelowMedianPct != 63 || alerts["fair"] != nil {
+		t.Fatalf("want only cheap flagged 63%% under $16.000 per m², got %v", alerts)
+	}
+}
+
+// marketDown fails the barrio-wide read, which has no price ceiling.
+type marketDown struct{ stock }
+
+func (f marketDown) Candidates(ctx context.Context, q search.Query) ([]eligibility.Candidate, error) {
+	if q.MaxPrice == nil {
+		return nil, errors.New("market read failed")
+	}
+	return f.stock.Candidates(ctx, q)
+}
+
+// The alert is optional: when the market cannot be read the search still
+// answers, only without alerts.
+func TestASearchAnswersWithoutAlertsWhenTheMarketCannotBeRead(t *testing.T) {
+	plan := palermoPlan("relevance")
+	plan.Branches[0].Currency, plan.Branches[0].MaxPrice = "ARS", new(900000.0)
+	agent := buyer.NewAgent(&fakePlanner{plans: []intake.Plan{plan}}, marketDown{manyInPalermo(6)}, &fakeWriter{})
+	resp := turn(t, agent, "Alquiler en Palermo hasta 900 mil", eligibility.Qualification{"guarantee": {"propietaria"}})
+	if len(resp.Listings) != 6 || resp.Listings[0].PriceAlert != nil {
+		t.Fatalf("want 6 listings without alerts, got %d", len(resp.Listings))
+	}
+}

@@ -786,3 +786,22 @@ describe('PropertyCard for a listing the searcher does not qualify for', () => {
     ]);
   });
 });
+
+describe('PropertyCard price alert', () => {
+  const flagged: Listing = { ...sampleListing, price_alert: { below_median_pct: 56 } };
+
+  it('names a rent far under its barrio and describes why', () => {
+    render(<PropertyCard listing={flagged} />);
+    expect(
+      screen.getByRole('button', { name: 'Precio muy bajo para la zona' }),
+    ).toHaveAccessibleDescription(
+      '56% menos por m² que avisos parecidos en Palermo. No pagues seña sin ver la propiedad.',
+    );
+  });
+
+  it('adds nothing to a card without an alert', () => {
+    render(<PropertyCard listing={sampleListing} />);
+    expect(screen.queryByRole('button', { name: /Precio muy bajo/ })).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});

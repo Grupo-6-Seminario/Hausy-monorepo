@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/clarification"
@@ -68,6 +69,8 @@ type pipeline struct {
 	writer    Writer
 	matcher   matching.Classifier
 	clarifier clarification.Proposer
+	// previewing ranks only to compare which listings a variant would show.
+	previewing bool
 }
 
 // WithClarifier adds a generative clarification pass before search.
@@ -307,6 +310,7 @@ func (p *pipeline) rank(ctx context.Context, plan intake.Plan, q eligibility.Qua
 	var rows []scored
 	var reports []BranchReport
 	seen := map[string]bool{}
+	markets := map[string]map[string]*listing.PriceAlert{}
 	hidden := 0
 	var refused []scored
 	for branchIndex, branch := range plan.Branches {
@@ -322,6 +326,7 @@ func (p *pipeline) rank(ctx context.Context, plan intake.Plan, q eligibility.Qua
 		logger.LogAttrs(ctx, slog.LevelInfo, "buyer_candidates", slog.String("outcome", "success"),
 			slog.Int("branch", branchIndex), slog.Int("count", len(candidates)),
 			slog.Int64("duration_ms", time.Since(candidateStarted).Milliseconds()))
+		alerts := p.priceAlerts(ctx, storedQuery, markets)
 		unconfirmed := 0
 		for _, c := range candidates {
 			if !statesAll(c.Listing, amenities) {
@@ -340,10 +345,10 @@ func (p *pipeline) rank(ctx context.Context, plan intake.Plan, q eligibility.Qua
 			verdict := eligibility.Assess(q, c.Listing, c.Rules, catalog)
 			if verdict.State == eligibility.Ineligible {
 				hidden++
-				refused = append(refused, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch)}, fit: fit(c.Listing, branch.PreferredAttributes)})
+				refused = append(refused, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch), PriceAlert: alerts[c.Listing.URL]}, fit: fit(c.Listing, branch.PreferredAttributes)})
 				continue
 			}
-			rows = append(rows, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch)}, section: section[verdict.State], fit: fit(c.Listing, branch.PreferredAttributes), requiredQualitative: qualitative, preferredQualitative: preferredQualitative, requiredAmenities: amenities})
+			rows = append(rows, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch), PriceAlert: alerts[c.Listing.URL]}, section: section[verdict.State], fit: fit(c.Listing, branch.PreferredAttributes), requiredQualitative: qualitative, preferredQualitative: preferredQualitative, requiredAmenities: amenities})
 		}
 		logger.LogAttrs(ctx, slog.LevelInfo, "buyer_eligibility", slog.Int("branch", branchIndex),
 			slog.Int("count", len(candidates)), slog.Int("hidden", hidden-previousHidden),
@@ -376,6 +381,32 @@ func (p *pipeline) rank(ctx context.Context, plan intake.Plan, q eligibility.Qua
 		ineligible = closestRefused(refused, plan.Sort)
 	}
 	return results, eligibility.Relaxations(q, all, catalog), reports, hidden, ineligible, nil
+}
+
+// priceAlerts reads the barrio's whole market, never only the rents under the
+// search's ceiling, to say which listings are far under it. Branches over the
+// same barrios share one read. The alert is optional: a failed read logs and
+// leaves the search without it, and a preview skips it.
+func (p *pipeline) priceAlerts(ctx context.Context, q search.Query, markets map[string]map[string]*listing.PriceAlert) map[string]*listing.PriceAlert {
+	if p.previewing {
+		return nil
+	}
+	key := q.Operation + "|" + strings.Join(q.Neighborhoods, ",")
+	if alerts, ok := markets[key]; ok {
+		return alerts
+	}
+	market, err := p.inventory.Candidates(ctx, search.Query{Neighborhoods: q.Neighborhoods, Operation: q.Operation})
+	if err != nil {
+		logging.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "buyer_price_alerts", slog.String("outcome", "error"),
+			slog.String("error_class", logging.ErrorClass(err)))
+		return nil
+	}
+	listings := make([]listing.Listing, len(market))
+	for i, c := range market {
+		listings[i] = c.Listing
+	}
+	markets[key] = listing.PriceAlerts(listings)
+	return markets[key]
 }
 
 // closestRefused is what an empty search may offer instead of nothing: the

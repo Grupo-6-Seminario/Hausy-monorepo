@@ -1,7 +1,7 @@
 'use client';
 
-import { ArrowUpRight, Check, House } from 'lucide-react';
-import { Fragment, useRef, useState } from 'react';
+import { ArrowUpRight, Check, CircleAlert, House } from 'lucide-react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { recordContactIntent, stableListingID } from '@/lib/contact-intent';
 import type { EligibilityFact } from '@/lib/eligibility-facts';
@@ -269,6 +269,64 @@ function reasonLines(
   return [...new Set(lines)];
 }
 
+// The one line a rent far under its barrio adds, in the card's own ink. Why
+// shows on hover or focus, or on a tap where nothing hovers. Escape hides it
+// however it opened, until the pointer or focus leaves (WCAG 1.4.13).
+function PriceAlert({ pct, barrio }: { pct: number; barrio: string }) {
+  const [tip, setTip] = useState<'auto' | 'open' | 'dismissed'>('auto');
+  const [hovered, setHovered] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const tipID = useId();
+  const rest = () => setTip((was) => (was === 'dismissed' ? 'auto' : was));
+
+  useEffect(() => {
+    if (tip !== 'open' && !hovered) return;
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && ref.current?.contains(event.target)))
+        setTip('auto');
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTip('dismissed');
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [tip, hovered]);
+
+  return (
+    <div
+      ref={ref}
+      className="price-alert"
+      data-tip={tip}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => {
+        setHovered(false);
+        rest();
+      }}
+    >
+      <button
+        type="button"
+        aria-describedby={tipID}
+        onClick={() => setTip((was) => (was === 'open' ? 'auto' : 'open'))}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setTip('dismissed');
+        }}
+        onBlur={rest}
+      >
+        <CircleAlert aria-hidden="true" />
+        Precio muy bajo para la zona
+      </button>
+      <span role="tooltip" id={tipID}>
+        {pct}% menos por m² que avisos parecidos en {barrio}. No pagues seña
+        sin ver la propiedad.
+      </span>
+    </div>
+  );
+}
+
 export function PropertyCard({
   listing,
   className,
@@ -294,6 +352,7 @@ export function PropertyCard({
     managed,
     qualitative_fit,
     image,
+    price_alert,
   } = listing;
   const barrio = requirementLabel({ type: 'neighborhood', value: neighborhood });
   const { street, place } = splitAddress(address, barrio);
@@ -455,6 +514,9 @@ export function PropertyCard({
 
       {metrics.length > 0 ? (
         <p className="property-metrics">{metrics.join(' · ')}</p>
+      ) : null}
+      {price_alert ? (
+        <PriceAlert pct={price_alert.below_median_pct} barrio={barrio} />
       ) : null}
 
       {eligibility && !qualifies ? (

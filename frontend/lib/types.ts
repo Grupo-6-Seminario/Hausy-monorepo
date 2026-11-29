@@ -84,6 +84,8 @@ export interface Listing {
   parser_model?: string;
   eligibility?: Eligibility;
   qualitative_fit?: 'exact' | 'unconfirmed';
+  // Set when the rent is far under similar homes in its barrio, per m².
+  price_alert?: { below_median_pct: number };
 }
 
 export interface Requirement {
