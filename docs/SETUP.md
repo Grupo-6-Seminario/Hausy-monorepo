@@ -180,6 +180,11 @@ scripts/deploy.sh --seed   # first deploy; later ones: scripts/deploy.sh
 terraform -chdir=infra output -raw site_url
 ```
 
+The site is `https://hausy.xyz`. Its DNS lives at Porkbun: A records for `hausy.xyz` and
+`www.hausy.xyz` point to the Elastic IP, which
+`aws ec2 describe-addresses --filters Name=tag:Name,Values=hausy` shows. Caddy gets the certificates once those records resolve. Changing the domain
+changes user data, which replaces the instance, so redeploy after that apply.
+
 At the end of the course, delete everything, including the database and its data:
 
 ```bash
