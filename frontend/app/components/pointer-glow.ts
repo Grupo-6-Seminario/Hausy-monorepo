@@ -6,12 +6,16 @@ import { RefObject, useEffect } from 'react';
  * Lights `[data-glow]` controls inside `root` where the pointer rests.
  * One delegated `pointerover` listens on the root; `pointermove` is attached
  * only to the hovered control. Position lives in `--glow-x`/`--glow-y` CSS
- * variables, never React state. Touch pointers are ignored.
+ * variables, never React state. Touch pointers are ignored. `enabled` false
+ * detaches it where the glow does not show.
  */
-export function usePointerGlow(root: RefObject<HTMLElement | null>) {
+export function usePointerGlow(
+  root: RefObject<HTMLElement | null>,
+  enabled = true,
+) {
   useEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || !enabled) return;
 
     let target: HTMLElement | null = null;
 
@@ -47,5 +51,5 @@ export function usePointerGlow(root: RefObject<HTMLElement | null>) {
       element.removeEventListener('pointerover', enter);
       release();
     };
-  }, [root]);
+  }, [root, enabled]);
 }

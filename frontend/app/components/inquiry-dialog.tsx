@@ -1,5 +1,6 @@
 'use client';
 
+import { Check, X } from 'lucide-react';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -14,6 +15,7 @@ import {
   sendInquiry,
 } from '@/lib/inquiry';
 import type { Qualification } from '@/lib/types';
+import { prefersReducedMotion } from '@/lib/utils';
 
 // What the searcher reads beside each requirement the agency will see.
 const searcherOutcome: Record<string, string> = {
@@ -27,12 +29,18 @@ const searcherOutcome: Record<string, string> = {
 
 interface InquiryDialogProps {
   listingId: string;
+  // The listing's street, under the agency's name.
   title: string;
   agency?: string;
   declared: Qualification;
   searching: string[];
+  // After the exit, with the dialog already closed.
   onClose: () => void;
+  onSent?: () => void;
 }
+
+// The exit is faster than the entrance (360ms in CSS).
+const EXIT_MS = 200;
 
 // InquiryDialog shows the payload the server would deliver before anything
 // leaves (CONTEXT.md, Inquiry): the searcher sends exactly what they read.
@@ -43,6 +51,7 @@ export function InquiryDialog({
   declared,
   searching,
   onClose,
+  onSent,
 }: InquiryDialogProps) {
   const recipient = agency || 'la inmobiliaria';
   const [preview, setPreview] = useState<Inquiry | null>(null);
@@ -57,17 +66,45 @@ export function InquiryDialog({
   const [sent, setSent] = useState<Inquiry | null>(null);
   // One id per dialog, so retrying a failed send is the same inquiry.
   const [inquiryId] = useState(() => crypto.randomUUID());
+  const [closing, setClosing] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const receipt = useRef<HTMLDivElement>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
   // The parent rebuilds these on every render; their content is what matters.
   const situation = JSON.stringify([declared, searching]);
 
   useEffect(() => {
     const modal = dialog.current;
     modal?.showModal();
-    firstField.current?.focus();
-    return () => modal?.close();
+    // On a touch screen the keyboard would cover the sheet as it opens; the
+    // dialog's own first control takes focus there.
+    if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
+      firstField.current?.focus();
+    }
+    return () => {
+      window.clearTimeout(closeTimer.current);
+      modal?.close();
+    };
   }, []);
+
+  // The success block takes focus, so it is read as it appears.
+  useEffect(() => {
+    if (sent) receipt.current?.focus();
+  }, [sent]);
+
+  // The sheet slides out, then closes and leaves.
+  function close() {
+    if (closing) return;
+    setClosing(true);
+    closeTimer.current = window.setTimeout(
+      () => {
+        dialog.current?.close();
+        onClose();
+      },
+      prefersReducedMotion() ? 150 : EXIT_MS,
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -99,7 +136,7 @@ export function InquiryDialog({
     setIsSending(true);
     setError('');
     try {
-      const receipt = await sendInquiry(
+      const delivered = await sendInquiry(
         listingId,
         inquiryId,
         contact,
@@ -107,7 +144,8 @@ export function InquiryDialog({
         searching,
         preview.preview_revision ?? '',
       );
-      setSent(receipt);
+      setSent(delivered);
+      onSent?.();
     } catch (cause) {
       if (
         cause instanceof InquiryRequestError &&
@@ -140,38 +178,74 @@ export function InquiryDialog({
   }
 
   // The native modal keeps focus inside and makes the page behind it inert.
+  // A right-side sheet on wide screens, a full-height one from the bottom on
+  // a phone (globals.css).
   return createPortal(
-    <>
-      <dialog
-        ref={dialog}
-        className="agency-editor inquiry-dialog"
-        aria-modal="true"
-        aria-labelledby="inquiry-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          onClose();
-        }}
-      >
-        <div className="agency-editor-heading">
-          <div>
-            <p className="eyebrow">Consulta a {recipient}</p>
-            <h2 id="inquiry-title">{title}</h2>
-          </div>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {sent ? 'Cerrar' : 'Cancelar'}
-          </Button>
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- A press on the backdrop closes it; Escape does from the keyboard.
+    <dialog
+      ref={dialog}
+      className="inquiry-dialog"
+      aria-labelledby="inquiry-title"
+      data-closing={closing || undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      // A press on the backdrop lands on the dialog itself.
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <header className="inquiry-head">
+        <div>
+          <h2 id="inquiry-title">Consulta a {recipient}</h2>
+          <p>{title}</p>
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Cerrar"
+          onClick={close}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </header>
 
-        {sent ? (
-          <output className="inquiry-sent">
-            Listo, tu consulta le llegó a {sent.agency || recipient}. Te va a
-            responder{' '}
-            {sent.email ? `a ${sent.email}` : `por WhatsApp al ${sent.phone}`}.
-          </output>
-        ) : (
-          <form className="agency-property-form" onSubmit={send}>
-            <div className="agency-field agency-field-wide">
-              <label htmlFor="inquiry-name">Tu nombre</label>
+      {sent ? (
+        <>
+          <div className="inquiry-body">
+            <div
+              ref={receipt}
+              className="inquiry-sent"
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- It holds a heading and a list, which <output> cannot.
+              role="status"
+              tabIndex={-1}
+            >
+              <Check aria-hidden="true" />
+              <h3>Consulta enviada a {sent.agency || recipient}</h3>
+              <p>
+                Te responde{' '}
+                {sent.email ? `a ${sent.email}` : `por WhatsApp al ${sent.phone}`}
+              </p>
+              <h4>Próximos pasos</h4>
+              <ul>
+                <li>La inmobiliaria recibe tu consulta y lo que declaraste</li>
+                <li>Te escribe al contacto que dejaste</li>
+              </ul>
+            </div>
+          </div>
+          <footer className="inquiry-foot">
+            <Button type="button" size="lg" onClick={close}>
+              Seguir viendo
+            </Button>
+          </footer>
+        </>
+      ) : (
+        <form className="inquiry-form" onSubmit={send}>
+          <div className="inquiry-body">
+            <div className="inquiry-field">
+              <label htmlFor="inquiry-name">Nombre</label>
               <Input
                 ref={firstField}
                 id="inquiry-name"
@@ -182,30 +256,37 @@ export function InquiryDialog({
                 onChange={(event) => field('name', event.target.value)}
               />
             </div>
-            <div className="agency-field">
-              <label htmlFor="inquiry-email">Email</label>
-              <Input
-                id="inquiry-email"
-                type="email"
-                autoComplete="email"
-                value={contact.email}
-                onChange={(event) => field('email', event.target.value)}
-              />
+            <div className="inquiry-contact">
+              <div className="inquiry-field">
+                <label htmlFor="inquiry-email">Email</label>
+                <Input
+                  id="inquiry-email"
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  aria-describedby="inquiry-contact-help"
+                  value={contact.email}
+                  onChange={(event) => field('email', event.target.value)}
+                />
+              </div>
+              <div className="inquiry-field">
+                <label htmlFor="inquiry-phone">WhatsApp</label>
+                <Input
+                  id="inquiry-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="+54 9 11 …"
+                  aria-describedby="inquiry-contact-help inquiry-phone-help"
+                  value={contact.phone}
+                  onChange={(event) => field('phone', event.target.value)}
+                />
+              </div>
+              <p id="inquiry-contact-help">Email o WhatsApp: con uno alcanza</p>
+              <p id="inquiry-phone-help">
+                En WhatsApp, incluí + y el código de país.
+              </p>
             </div>
-            <div className="agency-field">
-              <label htmlFor="inquiry-phone">WhatsApp</label>
-              <Input
-                id="inquiry-phone"
-                type="tel"
-                autoComplete="tel"
-                placeholder="+54 9 11 …"
-                aria-describedby="inquiry-phone-help"
-                value={contact.phone}
-                onChange={(event) => field('phone', event.target.value)}
-              />
-              <p id="inquiry-phone-help">Incluí + y el código de país.</p>
-            </div>
-            <div className="agency-field agency-field-wide">
+            <div className="inquiry-field">
               <label htmlFor="inquiry-message">Mensaje (opcional)</label>
               <Textarea
                 id="inquiry-message"
@@ -217,7 +298,7 @@ export function InquiryDialog({
             </div>
 
             <section
-              className="agency-field-wide inquiry-preview"
+              className="inquiry-preview"
               aria-labelledby="inquiry-preview-title"
             >
               <h3 id="inquiry-preview-title">Lo que recibe {recipient}</h3>
@@ -251,25 +332,25 @@ export function InquiryDialog({
                 <p aria-live="polite">Preparando lo que se envía…</p>
               )}
               <p className="inquiry-privacy">
-                Además van tu nombre, tu contacto y tu mensaje. Nada más: ni tu
-                presupuesto ni las otras propiedades que viste.
+                También van tu nombre, contacto y mensaje. Tu presupuesto y lo
+                que viste, no.
               </p>
             </section>
 
             {error ? (
-              <p className="agency-form-error" role="alert">
+              <p className="inquiry-error" role="alert">
                 {error}
               </p>
             ) : null}
-            <div className="agency-form-actions">
-              <Button type="submit" disabled={isSending || !preview}>
-                {isSending ? 'Enviando…' : 'Enviar consulta'}
-              </Button>
-            </div>
-          </form>
-        )}
-      </dialog>
-    </>,
+          </div>
+          <footer className="inquiry-foot">
+            <Button type="submit" size="lg" disabled={isSending || !preview}>
+              {isSending ? 'Enviando…' : 'Enviar consulta'}
+            </Button>
+          </footer>
+        </form>
+      )}
+    </dialog>,
     document.body,
   );
 }

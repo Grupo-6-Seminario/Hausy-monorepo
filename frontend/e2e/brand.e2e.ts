@@ -67,11 +67,19 @@ async function scrollPastHeading(page: Page) {
   });
 }
 
+// The landing fits a 1440 × 900 screen whole; a shorter window leaves room to
+// scroll its heading under the header.
+async function leaveRoomToScroll(page: Page) {
+  const size = page.viewportSize();
+  if (size && size.width > 640) await page.setViewportSize({ ...size, height: 560 });
+}
+
 test('the wordmark condenses past the heading and returns at the top', async ({
   page,
 }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await leaveRoomToScroll(page);
   await page.goto('/');
   const before = await headerItems(page);
 
@@ -110,6 +118,7 @@ test('reduced motion swaps the wordmark without a transition', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await leaveRoomToScroll(page);
   await page.goto('/');
   await expectFull(page);
   await scrollPastHeading(page);
@@ -189,16 +198,14 @@ test('starting over from a scrolled shortlist settles the wordmark on the new vi
   await page.route('**/api/agent', (route) =>
     route.fulfill({ json: { reply: 'Una opción.', listings } }),
   );
+  await leaveRoomToScroll(page);
   await page.goto('/');
   // The server-rendered form can be visible before its handlers are hydrated.
-  await page.waitForFunction(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      '[data-prompt-luminary]',
-    );
-    return (
-      canvas?.dataset.ready === 'true' || canvas?.dataset.fallback === 'true'
-    );
-  });
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector('.query-form') ?? {}).some((key) =>
+      key.startsWith('__reactProps'),
+    ),
+  );
   await page.getByRole('textbox').fill('Dos ambientes con luz en Palermo');
   await page.getByRole('search').getByRole('button').click();
   await expect(
@@ -210,7 +217,7 @@ test('starting over from a scrolled shortlist settles the wordmark on the new vi
   await page
     .getByRole('button', { name: /Empezar de nuevo/ })
     .evaluate((button: HTMLButtonElement) => button.click());
-  await expect(page.locator('h1')).toHaveText(/Primero/);
+  await expect(page.locator('h1')).toHaveText(/Encontrá dónde/);
   const headingHidden = await page.evaluate(
     () =>
       document.querySelector('h1')!.getBoundingClientRect().bottom <=

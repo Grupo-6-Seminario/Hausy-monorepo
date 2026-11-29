@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { SearchExperience } from './components/search-experience';
@@ -21,21 +21,16 @@ it('lets visitors edit an example search before submitting it', async () => {
   fetchSpy.mockRestore();
 });
 
-it('brings the reader back to the prompt from the closing call to action', async () => {
-  const user = userEvent.setup();
-  // jsdom lays nothing out, so it has no scrolling to perform.
-  const scrollIntoView = vi.fn();
-  Element.prototype.scrollIntoView = scrollIntoView;
+it('shows how each listing reads with an example card that cannot be opened', () => {
   render(<SearchExperience />);
-  const composer = screen.getByRole('textbox', {
-    name: '¿Qué estás buscando?',
+  const example = screen.getByRole('region', {
+    name: 'Así te mostramos cada aviso',
   });
-  const closing = screen.getByRole('region', {
-    name: 'Empezá contando qué buscás. Tarda un minuto.',
-  });
-  await user.click(
-    within(closing).getByRole('button', { name: 'Empezar búsqueda' }),
-  );
-  expect(composer).toHaveFocus();
-  expect(scrollIntoView).toHaveBeenCalled();
+
+  expect(example).toHaveTextContent('Aviso de ejemplo');
+  expect(example).toHaveTextContent('Si calificás, y por qué');
+  expect(example).toHaveTextContent('Cita o interpretación');
+  expect(example).toHaveTextContent('Lo que el aviso no dice');
+  // An invented listing never links to a portal or records a contact.
+  expect(screen.queryByRole('link', { name: /Ver en Zonaprop/ })).toBeNull();
 });

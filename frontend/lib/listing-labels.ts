@@ -2,6 +2,8 @@
 // result card and the "Tu búsqueda" chips share them, so a quality reads the
 // same in both places.
 
+import type { ListingAttribute, Requirement } from './types';
+
 export function formatMoney(
   amount?: number | null,
   currency?: string | null,
@@ -231,4 +233,62 @@ export function requirementLabel({
       : label;
   }
   return humanize(value);
+}
+
+// A chip in "Tu búsqueda": its label and the requirements it stands for, so
+// removing it can be checked against what the backend still applies.
+export interface Criterion {
+  label: string;
+  requirements: Requirement[];
+}
+
+// criteria names a search's requirements for its chips. A count asked both
+// ways with one value ("Desde 2" and "Hasta 2 ambientes") is that exact count,
+// "2 ambientes", in the place of the first. A rental is every search here, so
+// "Alquiler" is no criterion the searcher chose and gets no chip.
+export function criteria(requirements: Requirement[]): Criterion[] {
+  const chips: Criterion[] = [];
+  for (const requirement of requirements) {
+    if (requirement.type === 'operation' && requirement.value === 'alquiler') {
+      continue;
+    }
+    const opposite = requirement.type.replace(/^(min|max)_/, (bound) =>
+      bound === 'min_' ? 'max_' : 'min_',
+    );
+    const pair = counts[requirement.type]
+      ? requirements.find(
+          ({ type, value }) => type === opposite && value === requirement.value,
+        )
+      : undefined;
+    if (!pair) {
+      chips.push({
+        label: requirementLabel(requirement),
+        requirements: [requirement],
+      });
+      continue;
+    }
+    const [, one, many] = counts[requirement.type];
+    const label = `${requirement.value} ${requirement.value === '1' ? one : many}`;
+    if (!chips.some((chip) => chip.label === label)) {
+      chips.push({ label, requirements: [requirement, pair] });
+    }
+  }
+  return chips;
+}
+
+// unconfirmedLabels names the qualities a search requires that no matched
+// attribute of the listing answers: the ad neither supports nor contradicts
+// them (CONTEXT.md, Unconfirmed requirement). Preferences and exclusions are
+// not requirements of this kind and stay out.
+export function unconfirmedLabels(
+  requirements: Requirement[],
+  matched: ListingAttribute[] = [],
+): string[] {
+  return requirements
+    .filter(
+      ({ type, value }) =>
+        attributeTypes.has(type) &&
+        !matched.some((attribute) => attribute.type === type && attribute.value === value),
+    )
+    .map(({ type, value }) => inline(attributeLabel(type, value)));
 }

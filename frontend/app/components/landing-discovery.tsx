@@ -1,248 +1,271 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef } from 'react';
 
-import type { EligibilityState } from '@/lib/types';
+import { useEligibilityFacts } from '@/lib/eligibility-facts';
+import type { Listing } from '@/lib/types';
 
-import { eligibilityLabel, eligibilityMark } from './property-card';
+import { PropertyCard } from './property-card';
 import './landing-discovery.css';
 
-type TileKind = 'guarantee' | 'income' | 'confirm' | 'viable' | 'shortlist';
+// What happens to each of the facade's 13 windows as the funnel runs: three
+// stay lit, the rest go dark with the step that drops them.
+type Fate = 'lit' | 'guarantee' | 'confirm';
 
-// One fixed scatter of 120 listings, so the picture is the same on every
-// visit: three reach the shortlist, the rest drop out step by step.
-const tiles: TileKind[] = Array.from({ length: 120 }, (_, index) => {
-  if ([17, 58, 93].includes(index)) return 'shortlist';
-  const slot = (index * 37 + 11) % 120;
-  if (slot < 27) return 'guarantee';
-  if (slot < 33) return 'income';
-  if (slot < 55) return 'confirm';
-  return 'viable';
-});
+// The windows, left building to right. A French balcony adds a rail across the
+// bottom; the attic window has none.
+const windows: { x: number; y: number; w: number; h: number; fate: Fate; balcony?: true }[] = [
+  { x: 48, y: 176, w: 36, h: 56, fate: 'confirm', balcony: true },
+  { x: 126, y: 176, w: 36, h: 56, fate: 'lit', balcony: true },
+  { x: 48, y: 258, w: 36, h: 56, fate: 'guarantee', balcony: true },
+  { x: 126, y: 258, w: 36, h: 56, fate: 'guarantee', balcony: true },
+  { x: 266, y: 72, w: 28, h: 30, fate: 'guarantee' },
+  { x: 224, y: 124, w: 40, h: 52, fate: 'confirm', balcony: true },
+  { x: 296, y: 124, w: 40, h: 52, fate: 'guarantee', balcony: true },
+  { x: 224, y: 198, w: 40, h: 52, fate: 'lit', balcony: true },
+  { x: 296, y: 198, w: 40, h: 52, fate: 'guarantee', balcony: true },
+  { x: 224, y: 272, w: 40, h: 52, fate: 'confirm', balcony: true },
+  { x: 296, y: 272, w: 40, h: 52, fate: 'guarantee', balcony: true },
+  { x: 392, y: 270, w: 32, h: 52, fate: 'guarantee', balcony: true },
+  { x: 450, y: 270, w: 32, h: 52, fate: 'lit', balcony: true },
+];
 
-const funnel = [
-  { label: '212 avisos en tu zona y presupuesto', count: '212' },
-  { label: 'No aceptan tu garantía', count: '−47' },
-  { label: 'A confirmar o fuera de tu ingreso', count: '−49' },
-  { label: 'Tu terna', count: '3' },
+// Each window's place among those sharing its fate, so a step's lights go
+// out one after another instead of all in the same frame.
+const order = windows.map(
+  (pane, index) => windows.slice(0, index).filter((w) => w.fate === pane.fate).length,
+);
+
+// An example search; the steps add up: 212 − 131 − 78 = 3.
+const ledger = [
+  { label: 'Avisos en tu zona y presupuesto', count: '212' },
+  { label: 'No aceptan tu garantía', count: '−131' },
+  { label: 'A confirmar o fuera de tu ingreso', count: '−78' },
+  { label: 'Te aceptan, primero en la lista', count: '3' },
 ];
 
 /**
- * Walks the funnel one step every 1.9 s while it is on screen. It rests on the
- * last step, which is also what reduced motion and the server render show.
+ * A flat porteño facade drawn as the funnel: every window starts lit, the ones
+ * a guarantee or an income rules out go dark, and three end in the accent;
+ * each ledger row arrives with the lights it names. The steps are CSS
+ * animations that run from the first paint and end on the final picture, with
+ * or without script. When the figure starts off screen, the script holds them
+ * at their start until it scrolls into view. Reduced motion shows the end state.
  */
-function Funnel() {
-  const root = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState(funnel.length - 1);
+export function LandingFunnel() {
+  const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const element = root.current;
-    if (
-      !element ||
-      !('IntersectionObserver' in window) ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
+    const figure = root.current;
+    if (!figure || !('IntersectionObserver' in window) || !figure.getAnimations)
       return;
-    let timer: number | undefined;
-    // The funnel itself has no box on wide screens (display: contents), so
-    // visibility is measured on the band that holds it.
-    const band = element.closest('section') ?? element;
+    const animations = () => figure.getAnimations({ subtree: true });
     const observer = new IntersectionObserver(
       ([entry]) => {
-        window.clearInterval(timer);
-        if (!entry.isIntersecting) return;
-        setStep(0);
-        timer = window.setInterval(
-          () => setStep((current) => (current + 1) % funnel.length),
-          1900,
-        );
+        if (entry.isIntersecting) {
+          for (const animation of animations()) animation.play();
+          observer.disconnect();
+          return;
+        }
+        for (const animation of animations()) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
       },
-      { threshold: 0.3 },
+      { threshold: 0.4 },
     );
-    observer.observe(band);
-    return () => {
-      observer.disconnect();
-      window.clearInterval(timer);
-    };
+    observer.observe(figure);
+    return () => observer.disconnect();
   }, []);
 
   return (
-    <div ref={root} className="landing-funnel" data-step={step}>
-      <ol className="funnel-ledger">
-        {funnel.map((row, index) => (
-          <li key={row.label} data-reached={index <= step}>
-            <span>
-              <span className="funnel-swatch" data-row={index} aria-hidden="true" />
-              {row.label}
-            </span>
-            <span className="funnel-count">{row.count}</span>
-          </li>
-        ))}
-      </ol>
-      <div className="funnel-tiles" aria-hidden="true">
-        {tiles.map((kind, index) => (
-          <span key={index} data-kind={kind} />
-        ))}
-      </div>
-    </div>
+    <figure ref={root} className="landing-funnel">
+      <svg className="facade" viewBox="0 0 520 440" aria-hidden="true">
+        <rect className="f-wall-a" x="20" y="158" width="170" height="262" />
+        <rect className="f-trim" x="14" y="150" width="182" height="10" />
+        <rect className="f-trim" x="20" y="322" width="170" height="6" />
+        <path className="f-door" d="M86 420V368Q105 352 124 368V420Z" />
+        <path className="f-roof" d="M186 112L208 62H352L374 112Z" />
+        <rect className="f-wall-b" x="190" y="112" width="180" height="308" />
+        <rect className="f-trim" x="184" y="106" width="192" height="10" />
+        <rect className="f-trim" x="190" y="336" width="180" height="6" />
+        <path className="f-door" d="M258 420V364Q280 346 302 364V420Z" />
+        <rect className="f-wall-c" x="370" y="246" width="134" height="174" />
+        <rect className="f-trim" x="364" y="238" width="146" height="10" />
+        <rect className="f-glass" x="386" y="362" width="104" height="58" />
+        <path className="f-mull" d="M438 362V420" />
+        <path className="f-ground" d="M0 420.5H520" />
+        {windows.map(({ x, y, w, h, fate, balcony }, index) => {
+          const arch = `M${x} ${y + h}V${y + 10}Q${x + w / 2} ${y - 6} ${x + w} ${y + 10}V${y + h}Z`;
+          const rx = x - 5;
+          const ry = y + h - 18;
+          let bars = '';
+          for (let bx = rx + 4; bx < rx + w + 9; bx += 5) bars += `M${bx} ${ry}V${ry + 16}`;
+          return (
+            <g key={`${x}-${y}`}>
+              <path className="f-glass" d={arch} />
+              {/* The accent waits under the warm light that hides it. */}
+              {fate === 'lit' ? <path className="f-accent" d={arch} /> : null}
+              <path
+                className="f-light"
+                data-fate={fate}
+                style={{ '--i': order[index] } as CSSProperties}
+                d={arch}
+              />
+              <path
+                className="f-mull"
+                d={`M${x + w / 2} ${y + 2}V${y + h}M${x} ${y + 20}H${x + w}`}
+              />
+              {balcony ? (
+                <path
+                  className="f-rail"
+                  d={`M${rx} ${ry}H${rx + w + 10}M${rx} ${ry + 16}H${rx + w + 10}${bars}`}
+                />
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption>
+        <p className="funnel-example">Una búsqueda de ejemplo</p>
+        <ol className="funnel-ledger">
+          {ledger.map((row) => (
+            <li key={row.label}>
+              <span>{row.label}</span>
+              <span className="funnel-count">{row.count}</span>
+            </li>
+          ))}
+        </ol>
+      </figcaption>
+    </figure>
   );
 }
 
-export function LandingDiscovery({ onStart }: { onStart: () => void }) {
+// An invented listing, shown inert as "Aviso de ejemplo": it renders through
+// the results' own card so the landing shows exactly what a search returns.
+const exampleListing: Listing = {
+  rank: 1,
+  source: 'zonaprop',
+  url: 'https://www.zonaprop.com.ar',
+  neighborhood: 'palermo',
+  agency: 'Inmobiliaria de ejemplo',
+  address: 'Bonpland 2348',
+  description: '',
+  price: { amount: 650000, currency: 'ARS' },
+  expenses: { amount: 180000, currency: 'ARS' },
+  rooms: 2,
+  bedrooms: 1,
+  bathrooms: 1,
+  total_area_m2: 35,
+  matched: [
+    {
+      type: 'noise_level',
+      value: 'quiet',
+      provenance: 'stated',
+      evidence: 'Contrafrente, muy silencioso',
+    },
+    {
+      type: 'natural_light',
+      value: 'high',
+      provenance: 'inferred',
+      evidence: 'Salida a balcón corrido con gran ventanal',
+    },
+  ],
+  qualitative_fit: 'unconfirmed',
+  eligibility: {
+    state: 'eligible',
+    met: [{ fact: 'guarantee', values: ['caucion'] }],
+  },
+};
+
+const exampleNotes = [
+  ['Si calificás, y por qué', 'Comparamos lo que pide el aviso con lo que declaraste'],
+  ['Cita o interpretación', 'Lo publicado va entre comillas; lo que deducimos dice «inferida»'],
+  ['Lo que el aviso no dice', 'No lo completamos: te lo marcamos para que lo preguntes'],
+];
+
+// "Así te mostramos cada aviso": the example card, its three parts numbered,
+// and a note on each. The notes carry the content; the card is an illustration.
+function LandingExample() {
+  const factsState = useEligibilityFacts();
+  return (
+    <section
+      className="landing-section landing-example"
+      aria-labelledby="example-title"
+    >
+      <h2 id="example-title">Así te mostramos cada aviso</h2>
+      <p className="landing-example-lede">
+        Con la frase del aviso que lo prueba, lo que interpretamos marcado como
+        tal y lo que conviene preguntar
+      </p>
+      <div className="landing-example-body">
+        <div>
+          <p className="landing-example-tag">Aviso de ejemplo</p>
+          <div className="landing-example-card" inert aria-hidden="true">
+            <PropertyCard
+              listing={exampleListing}
+              requirements={[{ type: 'pets_allowed', value: 'yes' }]}
+              situation={
+                factsState.kind === 'ready'
+                  ? { facts: factsState.facts, declared: { guarantee: ['caucion'] } }
+                  : undefined
+              }
+            />
+          </div>
+        </div>
+        <ol className="landing-example-notes">
+          {exampleNotes.map(([title, text]) => (
+            <li key={title}>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+export function LandingDiscovery() {
   return (
     <div className="landing-discovery">
       <section
         id="como-funciona"
-        className="landing-section landing-steps"
-        aria-labelledby="steps-title"
+        className="landing-section landing-how"
+        aria-labelledby="how-title"
       >
-        <p className="landing-kicker">Cómo funciona</p>
-        <h2 id="steps-title">Tres pasos, en este orden.</h2>
+        <h2 id="how-title">Así funciona</h2>
         <ol>
           <li>
-            <div className="step-scene step-scene-talk" aria-hidden="true">
-              <p className="scene-bubble">2 amb en Palermo, con mucha luz</p>
-              <p className="scene-reply">
-                Entendí: 2 ambientes en Palermo. Me falta tu presupuesto.
-              </p>
-            </div>
-            <h3>
-              <span>01</span> Contás qué buscás
-            </h3>
+            <h3>Contás qué buscás</h3>
+            <p>Barrio, ambientes, presupuesto y lo que te importa, con tus palabras</p>
+          </li>
+          <li>
+            <h3>Declarás tu situación</h3>
             <p>
-              Barrio, ambientes, presupuesto y lo que te importa. Si falta algo
-              que cambia el resultado, te lo preguntamos.
+              Garantía e ingresos por rangos, si querés. Queda en tu dispositivo
+              y ninguna inmobiliaria la ve hasta que consultás
             </p>
           </li>
           <li>
-            <div className="step-scene step-scene-declare" aria-hidden="true">
-              <div className="scene-chips">
-                <span data-on="true">✓ Seguro de caución</span>
-                <span>+ Garantía propietaria</span>
-              </div>
-              <div className="scene-bands">
-                <span>$1M–2M</span>
-                <span data-on="true">$2M–3M</span>
-                <span>+$3M</span>
-              </div>
-            </div>
-            <h3>
-              <span>02</span> Declarás tu situación
-            </h3>
-            <p>
-              Garantía e ingreso por rangos. Es opcional y lo podés cambiar
-              cuando quieras.
-            </p>
-          </li>
-          <li>
-            <div className="step-scene step-scene-compare" aria-hidden="true">
-              {(
-                [
-                  ['Gorriti 4800', 'eligible'],
-                  ['Guardia Vieja 3900', 'eligible'],
-                  ['Palestina 600', 'unknown'],
-                ] satisfies [string, EligibilityState][]
-              ).map(([address, state]) => (
-                <p key={address} className="scene-row">
-                  {address}
-                  <span className="eligibility-badge" data-state={state}>
-                    <span className="eligibility-mark">
-                      {eligibilityMark[state]}
-                    </span>
-                    {eligibilityLabel[state]}
-                  </span>
-                </p>
-              ))}
-            </div>
-            <h3>
-              <span>03</span> Comparás solo lo viable
-            </h3>
-            <p>
-              Te mostramos qué cumple cada opción, de dónde sale cada dato y
-              qué conviene confirmar antes de visitar.
-            </p>
+            <h3>Comparás solo lo viable</h3>
+            <p>Cada dato dice de dónde sale y qué conviene confirmar antes de visitar</p>
           </li>
         </ol>
       </section>
 
-      <section className="landing-band" aria-labelledby="funnel-title">
-        <div className="landing-section landing-band-inner">
-          <div>
-            <p className="landing-kicker">De 212 avisos a tu terna</p>
-            <h2 id="funnel-title">
-              Sacamos lo que no te van a aceptar antes de que lo veas.
-            </h2>
-          </div>
-          <Funnel />
-        </div>
-      </section>
+      <LandingExample />
 
-      <section className="landing-principles" aria-labelledby="principles-title">
-        <div id="principios" className="landing-section">
-          <p className="landing-kicker">Principios</p>
-          <h2 id="principles-title">Lo que no sabemos, te lo decimos.</h2>
-          <ul>
-            <li>
-              <span className="principle-mark" data-shape="circle" aria-hidden="true" />
-              <h3>Tus datos se comparten solo si vos querés</h3>
-              <p>
-                Ninguna inmobiliaria ve tu situación hasta que decidís consultar
-                por una propiedad.
-              </p>
-            </li>
-            <li>
-              <span className="principle-mark" data-shape="band" aria-hidden="true" />
-              <h3>Rangos, no montos</h3>
-              <p>
-                Para saber si calificás alcanza con una banda de ingreso. No te
-                pedimos recibos.
-              </p>
-            </li>
-            <li>
-              <span className="principle-mark" data-shape="sources" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              <h3>Cada dato dice de dónde sale</h3>
-              <p>
-                Publicado en el aviso, inferido por nosotros o directamente
-                faltante. No completamos lo que no está.
-              </p>
-            </li>
-            <li>
-              <span className="principle-mark" data-shape="diamond" aria-hidden="true" />
-              <h3>No decidimos por vos</h3>
-              <p>Ordenamos y explicamos. La elección es tuya.</p>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <section className="landing-section landing-cta" aria-labelledby="cta-title">
-        <h2 id="cta-title">
-          Empezá contando qué buscás. <em>Tarda un minuto.</em>
-        </h2>
-        <button type="button" onClick={onStart}>
-          Empezar búsqueda <span aria-hidden="true">↑</span>
-        </button>
-      </section>
-
-      <footer className="landing-footer">
-        <div className="landing-section">
-          <div className="landing-footer-top">
-            <p className="landing-wordmark" aria-hidden="true">
-              hausy<span />
-            </p>
-            <p>
-              Elegibilidad primero, comparación después. Alquileres en la Ciudad
-              de Buenos Aires.
-            </p>
-          </div>
-          <p className="landing-credit">
-            Prototipo · Seminario de Integración Profesional, Grupo 2
-          </p>
-        </div>
+      <footer className="landing-section landing-footer">
+        <p>
+          <span className="landing-wordmark" aria-hidden="true">
+            hausy<span />
+          </span>
+          Alquileres en CABA
+        </p>
+        <p className="landing-credit">
+          Prototipo · Seminario de Integración Profesional, Grupo 2
+        </p>
       </footer>
     </div>
   );

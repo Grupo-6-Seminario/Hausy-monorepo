@@ -56,11 +56,17 @@ test('New searcher answers the amenities question and contacts a listing', async
     await page.getByLabel('Pileta').check();
     await page.getByRole('button', { name: 'Continuar búsqueda' }).click();
     await expect(card).toBeVisible();
+    // The first results offer the Entrevista breve to a new searcher.
+    await page
+      .getByRole('dialog', { name: '¿Qué garantía tenés?' })
+      .getByRole('button', { name: 'Saltar' })
+      .click();
   });
 
-  await test.step('Contact the listing', async () => {
+  await test.step('Open the publication', async () => {
     const publication = page.waitForEvent('popup');
-    await card.getByRole('link', { name: /^Contactar/ }).click();
+    // The realtor's listing reads "Ver aviso"; a portal's, "Ver en <portal>".
+    await card.getByRole('link', { name: /^Ver (aviso|en )/ }).click();
     await expect(await publication).toHaveTitle('Publicación 60023997');
     await expect.poll(contactCount, { intervals: [50] }).toBe(before + 1);
   });
@@ -70,7 +76,10 @@ test('New searcher answers the amenities question and contacts a listing', async
 
 test('Registered searcher declares a qualification and finds what accepts it', async ({
   page,
+  browser,
 }) => {
+  const email = `buscador-${Date.now()}@journeys.test`;
+  const password = 'journeys-searcher';
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
@@ -78,8 +87,8 @@ test('Registered searcher declares a qualification and finds what accepts it', a
     await page.goto('/ingresar');
     await page.getByRole('tab', { name: 'Crear cuenta' }).click();
     await page.getByLabel('Nombre').fill('Journeys');
-    await page.getByLabel('Email').fill(`buscador-${Date.now()}@journeys.test`);
-    await page.getByLabel('Contraseña').fill('journeys-searcher');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Contraseña').fill(password);
     await page.getByRole('button', { name: 'Crear cuenta' }).click();
     await page
       .getByRole('link', { name: 'Completar mi perfil y buscar' })
@@ -87,21 +96,21 @@ test('Registered searcher declares a qualification and finds what accepts it', a
     await hydrated(page);
   });
 
+  const summary =
+    'Garantía propietaria · ingresos comprobables · sin mascotas · Más de $3M';
   await test.step('Declare the qualification', async () => {
-    // The inputs are hidden behind chip labels, so click the labels.
-    const answer = (fact: string, choice: string) =>
-      page.getByRole('group', { name: fact }).getByText(choice).click();
-    await answer('Garantía', 'Garantía propietaria');
-    await answer('¿Podés comprobar tus ingresos?', 'Sí');
-    await answer('Mascotas', 'Ninguna');
-    await page
-      .getByLabel('Ingresos mensuales')
-      .selectOption({ label: 'Más de $3.000.000' });
-    await expect(page.getByLabel('Garantía propietaria')).toBeChecked();
-    const use = page.getByRole('button', { name: 'Usar estos datos' });
-    await use.click();
-    // The panel closes once the answers are saved and applied.
-    await expect(use).toBeHidden();
+    await page.getByRole('button', { name: 'Sumá tu garantía e ingresos' }).click();
+    // One question per step; each answer moves on by itself, and the last
+    // one closes the Entrevista breve.
+    const step = page.getByRole('dialog');
+    await step.getByRole('button', { name: 'Propietaria' }).click();
+    await expect(step.getByText('2 de 4')).toBeVisible();
+    await step.getByRole('button', { name: 'Sí', exact: true }).click();
+    await step.getByRole('button', { name: 'Más de $3M' }).click();
+    await expect(step.getByText('4 de 4')).toBeVisible();
+    await step.getByRole('button', { name: 'No', exact: true }).click();
+    await expect(step).toBeHidden();
+    await expect(page.getByText(summary)).toBeVisible();
   });
 
   await test.step('Search where the qualification is accepted', async () => {
@@ -126,11 +135,26 @@ test('Registered searcher declares a qualification and finds what accepts it', a
     ).toBeVisible();
   });
 
-  await test.step('Reload and keep the session', async () => {
-    await page.reload();
-    // Saved answers load only for a signed-in searcher.
-    await expect(page.getByLabel('Garantía propietaria')).toBeChecked();
-    await expect(page.getByLabel('Ingresos mensuales')).toHaveValue('3000000-');
+  await test.step('Sign in elsewhere and keep the answers', async () => {
+    // A fresh browser has nothing on the device: the answers come from the
+    // account.
+    const other = await browser.newContext({
+      baseURL: `http://127.0.0.1:${ports.frontend}`,
+    });
+    try {
+      const again = await other.newPage();
+      await again.goto('/ingresar');
+      await again.getByLabel('Email').fill(email);
+      await again.getByLabel('Contraseña').fill(password);
+      await again.getByRole('button', { name: 'Ingresar' }).click();
+      await again
+        .getByRole('link', { name: 'Completar mi perfil y buscar' })
+        .click();
+      await hydrated(again);
+      await expect(again.getByText(summary)).toBeVisible();
+    } finally {
+      await other.close();
+    }
   });
 
   expect(errors).toEqual([]);

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { attributeLabel, requirementLabel } from './listing-labels';
+import {
+  attributeLabel,
+  criteria,
+  requirementLabel,
+} from './listing-labels';
 
 // Every requirement internal/buyer/requirementsFromQuery can produce, read
 // the way the searcher would say it.
@@ -82,5 +86,61 @@ describe('attributeLabel', () => {
     ['transit_access', 'colectivo', 'Colectivo'],
   ])('%s %s reads "%s"', (type, value, label) => {
     expect(attributeLabel(type, value)).toBe(label);
+  });
+});
+
+// The chips read a count asked both ways with one value as that exact count.
+describe('criteria', () => {
+  it.each([
+    [
+      [
+        { type: 'max_rooms', value: '2' },
+        { type: 'min_rooms', value: '2' },
+        { type: 'neighborhood', value: 'palermo' },
+      ],
+      ['2 ambientes', 'Palermo'],
+    ],
+    [
+      [
+        { type: 'min_rooms', value: '1' },
+        { type: 'max_rooms', value: '1' },
+      ],
+      ['1 ambiente'],
+    ],
+    [
+      [
+        { type: 'min_rooms', value: '2' },
+        { type: 'max_rooms', value: '3' },
+      ],
+      ['Desde 2 ambientes', 'Hasta 3 ambientes'],
+    ],
+    // Every search is a rental: the operation is no chip the searcher chose.
+    [
+      [
+        { type: 'operation', value: 'alquiler' },
+        { type: 'neighborhood', value: 'palermo' },
+      ],
+      ['Palermo'],
+    ],
+  ])('%j reads %j', (requirements, labels) => {
+    expect(criteria(requirements).map((chip) => chip.label)).toEqual(labels);
+  });
+
+  // Removing a merged chip asks to drop both bounds it stands for.
+  it('keeps the requirements each chip stands for', () => {
+    expect(
+      criteria([
+        { type: 'min_rooms', value: '2' },
+        { type: 'max_rooms', value: '2' },
+      ]),
+    ).toEqual([
+      {
+        label: '2 ambientes',
+        requirements: [
+          { type: 'min_rooms', value: '2' },
+          { type: 'max_rooms', value: '2' },
+        ],
+      },
+    ]);
   });
 });

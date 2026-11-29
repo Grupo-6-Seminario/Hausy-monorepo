@@ -50,7 +50,11 @@ describe('PropertyList', () => {
     expect(
       screen.getByRole('region', { name: /propiedades encontradas/i }),
     ).toBeVisible();
-    expect(screen.getByText(/2 propiedades seleccionadas/i)).toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 2, name: '2 departamentos' }),
+    ).toBeVisible();
+    // The header is the count: no eyebrow, legend or helper sentence.
+    expect(screen.queryByText(/Selección actual|Origen del dato|Ordenadas por|fichas/)).toBeNull();
     expect(screen.getByText(/Humboldt 1900/i)).toBeVisible();
     expect(screen.getByText(/Cabildo 2000/i)).toBeVisible();
     expect(screen.getByText('#1')).toBeVisible();
@@ -160,15 +164,12 @@ describe('PropertyList eligibility sections', () => {
       .getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent);
     expect(headings).toEqual([
-      'Calificás',
-      'Calificás con condiciones',
-      'A confirmar',
+      'Calificás · 1',
+      'Con condiciones · 1',
+      'A confirmar · 1',
     ]);
     expect(screen.getByText(/ver cuáles permite la propietaria/)).toBeVisible();
     expect(screen.getByText('#3')).toBeVisible();
-    expect(
-      screen.getByText('Ordenadas por si podés alquilarlas'),
-    ).toBeVisible();
   });
 });
 
@@ -203,7 +204,8 @@ it('separates evidenced light matches from alternatives without labeling every c
     { ...mockListings[0], rank: 1, qualitative_fit: 'exact' },
     { ...mockListings[1], rank: 2, qualitative_fit: 'unconfirmed' },
   ]} />);
-  expect(screen.getByRole('heading', { name: 'Coincidencias con evidencia' })).toBeVisible();
+  // The evidenced matches lead untitled; only the second group is named.
+  expect(screen.queryByRole('heading', { name: 'Coincidencias con evidencia' })).toBeNull();
   expect(screen.getByRole('heading', { name: 'Otras opciones por confirmar' })).toBeVisible();
   expect(screen.getByText('#1')).toBeVisible();
   expect(screen.getByText('#2')).toBeVisible();
@@ -243,9 +245,10 @@ it('gives each card the reason for its verdict from what the searcher declared',
   ).toBeVisible();
 });
 
-// Each section title can explain itself in one sentence, on demand.
-it('explains what each eligibility section means when asked', async () => {
-  const user = userEvent.setup();
+// Each section title can explain itself in one sentence, on demand, in a
+// popover that Escape or a press outside closes. jsdom has no popover API, so
+// this checks the wiring; e2e/search.e2e.ts opens it in a browser.
+it('explains what each eligibility section means when asked', () => {
   render(
     <PropertyList
       listings={[
@@ -258,15 +261,17 @@ it('explains what each eligibility section means when asked', async () => {
       ]}
     />,
   );
-  const meaning =
-    'Cumplís lo publicado, pero una parte depende de la inmobiliaria o de tu ingreso exacto.';
-  expect(screen.getByText(meaning)).not.toBeVisible();
-  const [, conditional] = screen.getAllByText('¿Qué significa?');
-  await user.click(conditional);
-  expect(screen.getByText(meaning)).toBeVisible();
+  const button = screen.getByRole('button', {
+    name: 'Qué significa Con condiciones',
+  });
+  const meaning = screen.getByText(
+    'Una parte la decide la inmobiliaria o tu ingreso exacto',
+  );
+  expect(meaning).toHaveAttribute('popover', 'auto');
+  expect(button).toHaveAttribute('popovertarget', meaning.id);
   expect(
-    screen.getByText('Cumplís todo lo que el aviso publica como requisito.'),
-  ).not.toBeVisible();
+    screen.getByRole('button', { name: 'Qué significa Calificás' }),
+  ).not.toHaveAttribute('popovertarget', meaning.id);
 });
 
 describe('PropertyList when nothing is left to show', () => {

@@ -1,5 +1,5 @@
-import { Home } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Home, Info } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import {
   Empty,
@@ -15,6 +15,7 @@ import type {
   Listing,
   Qualification,
   Relaxation,
+  Requirement,
 } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -32,15 +33,15 @@ const sections = ['eligible', 'conditionally_eligible', 'unknown'] as const;
 // (the agency, or the searcher's exact income), so its title names neither.
 const sectionTitle: Record<EligibilityState, string> = {
   ...eligibilityLabel,
-  conditionally_eligible: 'Calificás con condiciones',
+  conditionally_eligible: 'Con condiciones',
 };
 
 // What each section means, one sentence a searcher can open beside its title.
 const sectionMeaning: Record<(typeof sections)[number], string> = {
-  eligible: 'Cumplís todo lo que el aviso publica como requisito.',
+  eligible: 'Cumplís todo lo que pide el aviso',
   conditionally_eligible:
-    'Cumplís lo publicado, pero una parte depende de la inmobiliaria o de tu ingreso exacto.',
-  unknown: 'El aviso no publica requisitos o pide algo que no nos dijiste.',
+    'Una parte la decide la inmobiliaria o tu ingreso exacto',
+  unknown: 'El aviso no publica requisitos o pide algo que no declaraste',
 };
 
 // instrumentLabel names a relaxation's value as the catalog does; before the
@@ -88,8 +89,11 @@ interface PropertyListProps {
   declared?: Qualification;
   // What the search is looking for, for an inquiry to an agency.
   searching?: string[];
-  recommendedRanks?: number[];
+  // What the search requires, so a card can name what its ad leaves unconfirmed.
+  requirements?: Requirement[];
   isLoading?: boolean;
+  // A follow-up is running: the list stays usable while it is replaced.
+  updating?: boolean;
   className?: string;
   // Shown under the heading in every state: what the search is using.
   children?: ReactNode;
@@ -102,8 +106,9 @@ export function PropertyList({
   ineligible = [],
   declared,
   searching,
-  recommendedRanks = [],
+  requirements = [],
   isLoading = false,
+  updating = false,
   className,
   children,
 }: PropertyListProps) {
@@ -129,11 +134,7 @@ export function PropertyList({
         className={cn('property-list property-list-loading', className)}
       >
         <div className="property-list-heading">
-          <div>
-            <p>Selección actual</p>
-            <h2>Buscando propiedades</h2>
-          </div>
-          <span>Evaluando afinidad</span>
+          <h2>Buscando propiedades</h2>
         </div>
         {children}
         {/* Ghost cards keep the real card's outline, so the shortlist lands in place. */}
@@ -173,10 +174,7 @@ export function PropertyList({
         className={cn('property-list', className)}
       >
         <div className="property-list-heading">
-          <div>
-            <p>Selección actual</p>
-            <h2>Sin coincidencias exactas</h2>
-          </div>
+          <h2>{updating ? 'Actualizando…' : 'Sin coincidencias exactas'}</h2>
         </div>
         {children}
         <Empty className="property-empty">
@@ -255,14 +253,13 @@ export function PropertyList({
   }
 
   const count = listings.length;
-
   const hasQualitativeGroups = listings.some(
     (listing) => listing.qualitative_fit,
   );
-  const countLabel =
-    count === 1
-      ? '1 propiedad seleccionada'
-      : `${count} propiedades seleccionadas`;
+  // Where each card falls on the page, across sections: the first three rise
+  // in turn, the rest only fade in (see `.property-card` in globals.css).
+  let shown = 0;
+  const nextOrder = () => shown++;
 
   return (
     <section
@@ -270,28 +267,15 @@ export function PropertyList({
       className={cn('property-list', className)}
     >
       <div className="property-list-heading">
-        <div>
-          <p>Selección actual</p>
-          <h2>{countLabel}</h2>
-        </div>
-        <span>
-          {listings.some((listing) => listing.eligibility)
-            ? 'Ordenadas por si podés alquilarlas'
-            : 'Ordenadas por afinidad'}
-        </span>
+        <h2>
+          {updating
+            ? 'Actualizando…'
+            : count === 1
+              ? '1 departamento'
+              : `${count} departamentos`}
+        </h2>
       </div>
-      <p className="provenance-legend">
-        Origen del dato:
-        <span data-provenance="stated">Publicado</span>
-        <span data-provenance="inferred">Inferido</span>
-        <span data-provenance="missing">Falta</span>
-      </p>
       {children}
-      <p className="selection-guide">
-        {recommendedRanks.length > 0
-          ? 'Las fichas citadas en la lectura de Hausy están señaladas. En todas distinguimos lo publicado de lo interpretado.'
-          : 'Usá el número de cada ficha para relacionarla con la lectura de Hausy. Lo publicado y lo interpretado aparecen separados.'}
-      </p>
       {hasQualitativeGroups ? (
         <>
           {(['exact', 'unconfirmed'] as const).map((fit) => {
@@ -301,20 +285,27 @@ export function PropertyList({
                 : listing.qualitative_fit === 'unconfirmed',
             );
             if (group.length === 0) return null;
+            // The ad-backed matches lead without a title of their own; the
+            // ones whose ads say nothing about a requirement are a real
+            // second group (CONTEXT.md, Unconfirmed requirement), ranked after.
             return (
               <div key={fit} className="qualitative-section">
-                <h3>
-                  {fit === 'exact'
-                    ? 'Coincidencias con evidencia'
-                    : 'Otras opciones por confirmar'}
-                </h3>
-                {renderByEligibility(group, recommendedRanks, true, situation)}
+                {fit === 'unconfirmed' ? (
+                  <h3>Otras opciones por confirmar</h3>
+                ) : null}
+                {renderByEligibility(
+                  group,
+                  requirements,
+                  fit === 'unconfirmed',
+                  nextOrder,
+                  situation,
+                )}
               </div>
             );
           })}
         </>
       ) : (
-        renderByEligibility(listings, recommendedRanks, false, situation)
+        renderByEligibility(listings, requirements, false, nextOrder, situation)
       )}
       {relaxationLines(facts, relaxations)}
     </section>
@@ -323,52 +314,83 @@ export function PropertyList({
 
 function renderByEligibility(
   listings: Listing[],
-  recommendedRanks: number[],
+  requirements: Requirement[],
   nested: boolean,
+  nextOrder: () => number,
   situation?: Situation,
 ) {
   if (!listings.some((listing) => listing.eligibility))
-    return renderCards(listings, recommendedRanks, situation);
+    return renderCards(listings, requirements, nextOrder, situation);
   return sections.map((state) => {
     const inSection = listings.filter(
       (listing) => listing.eligibility?.state === state,
     );
     if (inSection.length === 0) return null;
+    const Heading = nested ? 'h4' : 'h3';
     return (
       <div key={state} className="eligibility-section" data-state={state}>
         <div className="eligibility-section-title">
-          {nested ? (
-            <h4>{sectionTitle[state]}</h4>
-          ) : (
-            <h3>{sectionTitle[state]}</h3>
-          )}
-          <details className="section-meaning">
-            <summary>¿Qué significa?</summary>
-            <p>{sectionMeaning[state]}</p>
-          </details>
+          <Heading>
+            {sectionTitle[state]}{' '}
+            <span className="section-count">· {inSection.length}</span>
+          </Heading>
+          <SectionMeaning
+            title={sectionTitle[state]}
+            meaning={sectionMeaning[state]}
+          />
         </div>
-        {renderCards(inSection, recommendedRanks, situation)}
+        {renderCards(inSection, requirements, nextOrder, situation)}
       </div>
     );
   });
 }
 
+// What a section means, from a small button by its title: a popover, so
+// Escape or a press outside closes it, anchored under the button.
+function SectionMeaning({ title, meaning }: { title: string; meaning: string }) {
+  const id = useId();
+  const anchor = `--meaning-${id.replace(/[^\w-]/g, '')}`;
+  return (
+    <>
+      <button
+        type="button"
+        className="section-meaning"
+        aria-label={`Qué significa ${title}`}
+        popoverTarget={id}
+        style={{ anchorName: anchor }}
+      >
+        <Info aria-hidden="true" />
+      </button>
+      <p
+        id={id}
+        className="section-meaning-text"
+        popover="auto"
+        style={{ positionAnchor: anchor }}
+      >
+        {meaning}
+      </p>
+    </>
+  );
+}
+
 function renderCards(
   listings: Listing[],
-  recommendedRanks: number[],
+  requirements: Requirement[],
+  nextOrder: () => number,
   situation?: Situation,
 ) {
   return (
     <ol start={listings[0]?.rank ?? 1}>
       {listings.map((listing, index) => {
-        const rank = listing.rank ?? index + 1;
-        const rankedListing = { ...listing, rank };
-
+        const order = nextOrder();
         return (
-          <li key={listing.url || listing.id || index}>
+          <li
+            key={listing.url || listing.id || index}
+            data-enter={order < 3 ? order : undefined}
+          >
             <PropertyCard
-              isRecommended={recommendedRanks.includes(rank)}
-              listing={rankedListing}
+              listing={{ ...listing, rank: listing.rank ?? index + 1 }}
+              requirements={requirements}
               situation={situation}
             />
           </li>
