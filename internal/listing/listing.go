@@ -66,6 +66,8 @@ type Listing struct {
 	ParkingSpaces *int     `json:"parking_spaces,omitempty"`
 	AgeYears      *int     `json:"age_years,omitempty"`
 	Floor         string   `json:"floor,omitempty"`
+	// Image is the main photo's URL, shown on the result card.
+	Image string `json:"image,omitempty"`
 
 	ScrapedAt time.Time `json:"scraped_at"`
 

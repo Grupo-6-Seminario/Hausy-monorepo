@@ -24,7 +24,9 @@ type Raw struct {
 	PriceText    string            `json:"price_text,omitempty"`
 	ExpensesText string            `json:"expenses_text,omitempty"`
 	Features     map[string]string `json:"features,omitempty"`
-	ScrapedAt    time.Time         `json:"scraped_at"`
+	// Image is the main photo's URL on the portal's CDN.
+	Image     string    `json:"image,omitempty"`
+	ScrapedAt time.Time `json:"scraped_at"`
 }
 
 // Validate reports whether the row can be ingested at all. The URL is the
@@ -66,6 +68,7 @@ func Normalize(raw Raw) Listing {
 		Operation:    strings.ToLower(strings.TrimSpace(raw.Operation)),
 		Price:        parseMoney(raw.PriceText),
 		Expenses:     parseMoney(raw.ExpensesText),
+		Image:        strings.TrimSpace(raw.Image),
 		ScrapedAt:    raw.ScrapedAt,
 	}
 

@@ -65,7 +65,7 @@ func committedStock(b *testing.B) neighborhoodStock {
 
 func eachCommittedLine(b *testing.B, name string, fn func([]byte) error) {
 	b.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "data", name))
+	data, err := os.ReadFile(filepath.Join("..", "..", "testdata", "catalog-2026-09", name))
 	if err != nil {
 		b.Fatal(err)
 	}

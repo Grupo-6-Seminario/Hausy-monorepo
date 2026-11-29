@@ -74,6 +74,8 @@ export interface Listing {
   parking_spaces?: number | null;
   age_years?: number | null;
   floor?: string | null;
+  // The main photo's URL on the portal's CDN.
+  image?: string;
   scraped_at?: string;
   attributes?: ListingAttribute[];
   // The attributes that answer what the searcher asked for; the card shows only these.

@@ -81,3 +81,26 @@ func TestLabelQuotesNeedMoreThanJevBeforeWithholding(t *testing.T) {
 		}
 	}
 }
+
+// Some models add a sentence after the JSON they were asked for, or fence it.
+// The object is still the answer, and every check on its quotes still applies.
+func TestQuoteReplyIsReadPastProseAndFences(t *testing.T) {
+	item := listing.Listing{Description: "Departamento muy luminoso. El mismo departamento recibe poca luz natural."}
+	calls := 0
+	review, err := auditOne(item, screen(0.5, 0.99, &calls), quoteModel{"{}\n\nThe listing has no contradictory statements."})
+	if err != nil || review.Status != quality.Passed {
+		t.Fatalf("an empty object followed by prose must pass a moderate screen, got %+v, %v", review, err)
+	}
+
+	calls = 0
+	fenced := "```json\n{\"first\":\"muy luminoso\",\"second\":\"recibe poca luz natural\",\"detail\":\"natural_light\"}\n```\nBoth describe the light."
+	review, err = auditOne(item, screen(0.98, 0.99, &calls), quoteModel{fenced})
+	if err != nil || review.Status != quality.Withheld {
+		t.Fatalf("a fenced pair must be read, got %+v, %v", review, err)
+	}
+
+	_, err = auditOne(item, screen(0.98, 0.99, &calls), quoteModel{"No contradictions here."})
+	if err == nil {
+		t.Fatal("a reply with no JSON object must leave the listing pending")
+	}
+}

@@ -102,7 +102,7 @@ func auditFromProbability(ctx context.Context, item listing.Listing, probability
 		return Review{}, err
 	}
 	var pair Conflict
-	if response == nil || json.Unmarshal([]byte(strings.TrimSpace(response.Content)), &pair) != nil {
+	if response == nil || !decodeFirstObject(response.Content, &pair) {
 		return Review{}, errors.New("quality: invalid quote response")
 	}
 	if pair.First == "" && pair.Second == "" && pair.Detail == "" {
@@ -126,6 +126,20 @@ func auditFromProbability(ctx context.Context, item listing.Listing, probability
 		return Review{}, errors.New("quality: pair not verified")
 	}
 	return Review{Status: Withheld, Conflicts: []Conflict{pair}}, nil
+}
+
+// decodeFirstObject reads the JSON object a reply opens with, past a code
+// fence, ignoring whatever prose follows it: some models explain after the
+// object they were asked for, and the object is still the answer.
+func decodeFirstObject(reply string, into any) bool {
+	reply = strings.TrimSpace(reply)
+	reply = strings.TrimPrefix(reply, "```json")
+	reply = strings.TrimPrefix(reply, "```")
+	reply = strings.TrimSpace(reply)
+	if !strings.HasPrefix(reply, "{") {
+		return false
+	}
+	return json.NewDecoder(strings.NewReader(reply)).Decode(into) == nil
 }
 
 func evidence(item listing.Listing) string {

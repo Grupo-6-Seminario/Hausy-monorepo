@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -50,6 +50,24 @@ const sampleListing: Listing = {
 sampleListing.matched = sampleListing.attributes;
 
 describe('PropertyCard', () => {
+  it('shows the main photo, and a placeholder when there is none or it fails to load', () => {
+    const image = 'https://imgar.zonapropcdn.com/avisos/1/00/59/99/25/29/720x532/2075551297.jpg';
+    const { container, rerender } = render(
+      <PropertyCard listing={{ ...sampleListing, image }} />,
+    );
+    const photo = screen.getByRole('img', { name: 'Foto de Humboldt al 1900' });
+    expect(photo).toHaveAttribute('src', image);
+    expect(photo).toHaveAttribute('loading', 'lazy');
+
+    fireEvent.error(photo);
+    expect(screen.queryByRole('img', { name: /^Foto de/ })).toBeNull();
+    expect(container.querySelector('.property-card-photo')).toBeInTheDocument();
+
+    rerender(<PropertyCard listing={{ ...sampleListing, url: `${sampleListing.url}?b`, image: undefined }} />);
+    expect(screen.queryByRole('img', { name: /^Foto de/ })).toBeNull();
+    expect(container.querySelector('.property-card-photo')).toBeInTheDocument();
+  });
+
   // "Sin datos de requisitos" was shown even when the ad publishes its
   // requirements and only the searcher's own data is missing. Missing data is
   // one muted line, never a pill.

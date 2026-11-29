@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds a release, uploads it and switches the instance from infra/ to it (docs/SETUP.md).
-# Every run ships a new release. --seed also loads the committed listings into RDS and, when the
-# /hausy/demo_password parameter exists, the demo agency (cmd/demo).
+# Every run ships a new release. --seed also replaces the catalog in RDS with the committed
+# listings (accounts stay; every listing, with its inquiries and contacts, is replaced) and, when
+# the /hausy/demo_password parameter exists, seeds the demo agency again (cmd/demo).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -86,7 +87,7 @@ healthy() {
 systemctl restart hausy-api
 healthy http://127.0.0.1:8080/api/eligibility/facts
 if [ "$seed" = true ]; then
-  (cd "$dir" && DATABASE_URI=$db_uri bin/listings load)
+  (cd "$dir" && DATABASE_URI=$db_uri bin/listings load -fresh)
   if demo_password=$(aws ssm get-parameter --name /hausy/demo_password --with-decryption --query Parameter.Value --output text 2>/dev/null); then
     DATABASE_URI=$db_uri HAUSY_DEMO_PASSWORD=$demo_password "$dir/bin/demo"
   else

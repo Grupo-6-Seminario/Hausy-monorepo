@@ -90,8 +90,8 @@ over 50 untestable. McCabe's recommended limit is 10.
 
 ### Benchmarks
 
-All run over the committed inventory in `data/` (300 listings), so every snapshot measures the same
-input. None call a model.
+All run over the September 2026 inventory frozen in `testdata/catalog-2026-09/` (300 listings), so
+every snapshot measures the same input even as `data/` moves with each scrape. None call a model.
 
 | Benchmark | Measures |
 | --- | --- |
