@@ -12,11 +12,11 @@ import (
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/pipeline"
 )
 
-// Benchmarks read the committed inventory under data/, so every snapshot in
+// Benchmarks read the inventory frozen in testdata/catalog-2026-09, so every snapshot in
 // docs/metrics measures the same 300 listings.
 func committed(b *testing.B, name string) []byte {
 	b.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "data", name))
+	data, err := os.ReadFile(filepath.Join("..", "..", "testdata", "catalog-2026-09", name))
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -11,7 +11,10 @@ import (
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/store/postgres"
 )
 
-// loadCommitted loads the committed inventory the way `listings load` does.
+// loadCommitted loads the September 2026 snapshot the way `listings load` does.
+// It is frozen in testdata/catalog-2026-09, apart from data/, because specs
+// 006–008 reviewed its rules by hand and the tests pin that review; data/ moves
+// with each scrape.
 func loadCommitted(tb testing.TB, store *postgres.Store) {
 	tb.Helper()
 	ctx := context.Background()
@@ -23,7 +26,7 @@ func loadCommitted(tb testing.TB, store *postgres.Store) {
 		{"listings.eligibility.jsonl", func(f *os.File) (pipeline.Report, error) { return pipeline.LoadEligibility(ctx, f, store) }},
 		{"listings.quality.jsonl", func(f *os.File) (pipeline.Report, error) { return pipeline.LoadQuality(ctx, f, store) }},
 	} {
-		file, err := os.Open(filepath.Join("..", "..", "..", "data", step.file))
+		file, err := os.Open(filepath.Join("..", "..", "..", "testdata", "catalog-2026-09", step.file))
 		if err != nil {
 			tb.Fatal(err)
 		}
