@@ -1870,11 +1870,18 @@
   display: grid;
   place-items: center;
   margin: -1.25rem -1.5rem 0.5rem;
-  aspect-ratio: 16 / 7;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
   border-radius: calc(1.25rem - 1px) calc(1.25rem - 1px) 0 0;
   background: var(--muted);
   color: var(--muted-foreground);
+}
+
+/* A wide card keeps the photo from crowding out the listing's text. */
+@container (min-width: 36rem) {
+  .property-card-photo {
+    aspect-ratio: 5 / 2;
+  }
 }
 
 .property-card-photo img {
