@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, House } from 'lucide-react';
+import { ArrowUpRight, Check, House } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
 
 import { recordContactIntent, stableListingID } from '@/lib/contact-intent';
@@ -547,7 +547,9 @@ export function PropertyCard({
             </>
           ) : (
             <a className="listing-contact" {...publication}>
-              Ver en {sourceName} <span aria-hidden="true">↗</span>
+              Ver en {sourceName}
+              {/* An icon: iOS draws the "↗" character as an emoji. */}
+              <ArrowUpRight aria-hidden="true" />
             </a>
           )}
         </div>

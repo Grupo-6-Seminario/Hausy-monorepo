@@ -9,11 +9,10 @@ interface ColumnResizerProps {
   // The parent's non-inherited custom property the grid reads the width from.
   property: string;
   min: number;
-  // The width the stylesheet gives when nothing was chosen.
-  fallback: number;
 }
 
-// Up to three eighths of the window: a quarter less than half.
+// Up to three eighths of the window: a quarter less than half. It is also
+// where the column opens until the reader narrows it (the stylesheet's 37.5vw).
 const maxWidth = (min: number) => Math.max(min, Math.round(window.innerWidth * 0.375));
 
 function read(key: string): number | undefined {
@@ -37,9 +36,9 @@ function keep(key: string, width: number | undefined) {
  * A window splitter for the column before it. Dragging writes the width
  * straight to the parent's custom property, so no React render runs per frame.
  * Arrows step 16px (Shift 64px), Home and End jump to the bounds, and a double
- * click returns to the stylesheet's width.
+ * click returns to the widest, where it opens.
  */
-export function ColumnResizer({ label, storageKey, property, min, fallback }: ColumnResizerProps) {
+export function ColumnResizer({ label, storageKey, property, min }: ColumnResizerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const width = useRef<number | undefined>(undefined);
 
@@ -54,7 +53,7 @@ export function ColumnResizer({ label, storageKey, property, min, fallback }: Co
     if (width.current === undefined) parent.style.removeProperty(property);
     else parent.style.setProperty(property, `${width.current}px`);
     handle.setAttribute('aria-valuemax', String(max));
-    handle.setAttribute('aria-valuenow', String(width.current ?? Math.min(max, fallback)));
+    handle.setAttribute('aria-valuenow', String(width.current ?? max));
   };
 
   useEffect(() => {
@@ -66,7 +65,7 @@ export function ColumnResizer({ label, storageKey, property, min, fallback }: Co
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- apply only reads refs and props fixed for the page.
   }, []);
 
-  const current = () => width.current ?? fallback;
+  const current = () => width.current ?? maxWidth(min);
 
   return (
     <div
@@ -77,7 +76,7 @@ export function ColumnResizer({ label, storageKey, property, min, fallback }: Co
       aria-orientation="vertical"
       aria-label={label}
       aria-valuemin={min}
-      aria-valuenow={fallback}
+      aria-valuenow={min}
       tabIndex={0}
       onKeyDown={(event) => {
         const step = event.shiftKey ? 64 : 16;

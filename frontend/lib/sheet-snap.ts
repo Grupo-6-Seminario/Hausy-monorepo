@@ -4,6 +4,27 @@
 export type Snap = 'peek' | 'half' | 'full';
 export type SnapPoints = Record<Snap, number>;
 
+// How much chat the half snap keeps in view above the composer.
+const CHAT_ROOM = 140;
+
+// halfSnap places the half snap 45% down the sheet, higher when the matter
+// above the chat (chatTop, from the sheet's top) would leave the chat less
+// than CHAT_ROOM px above the composer; never above full nor below peek.
+export function halfSnap({
+  height,
+  peek,
+  dock,
+  chatTop,
+}: {
+  height: number;
+  peek: number;
+  dock: number;
+  chatTop: number;
+}): number {
+  const roomy = height - dock - chatTop - CHAT_ROOM;
+  return Math.max(0, Math.min(peek, Math.round(height * 0.45), roomy));
+}
+
 // A release faster than this (px/ms) is a flick: it moves on one snap in its
 // direction whatever the distance.
 export const FLICK = 0.11;

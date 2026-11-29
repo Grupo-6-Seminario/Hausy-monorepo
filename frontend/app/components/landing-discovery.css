@@ -107,6 +107,11 @@
   font-weight: 400;
 }
 
+/* The row's chips are plain labels; the arrow belongs to the phone's list. */
+[data-view='welcome'] .query-control .examples svg {
+  display: none;
+}
+
 [data-view='welcome'] .query-control .examples button:focus-visible {
   background: var(--muted);
   color: var(--foreground);
@@ -661,5 +666,85 @@
 @media (max-width: 640px) {
   .landing-section {
     width: calc(100% - 32px);
+  }
+}
+
+/*
+ * On a phone the examples leave the box: a panel of full-width rows under the
+ * composer, shown on the same terms as the row (focused and empty).
+ */
+@media (max-width: 640px) {
+  /* The panel hangs below the box, so the box no longer clips (or scrolls)
+     what overflows it; the field keeps the box's corners instead. */
+  [data-view='welcome'] .query-control {
+    overflow: visible;
+  }
+
+  [data-view='welcome'] .query-control textarea {
+    border-radius: inherit;
+    resize: none;
+  }
+
+  [data-view='welcome'] .examples {
+    display: block;
+    inset: calc(100% + 0.5rem) 0 auto;
+    z-index: 5;
+    margin: 0;
+    padding: 0.375rem;
+    overflow: visible;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: 0 12px 32px var(--shadow-color);
+    mask-image: none;
+    transform: translateY(-4px);
+  }
+
+  [data-view='welcome'] .examples legend.sr-only {
+    position: static;
+    float: left;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0.375rem 0.75rem 0.25rem;
+    overflow: visible;
+    clip-path: none;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    white-space: normal;
+  }
+
+  [data-view='welcome'] .query-control .examples button {
+    display: flex;
+    clear: both;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: 0.875rem;
+    background: transparent;
+    color: var(--foreground);
+    font-size: 0.9375rem;
+    text-align: left;
+  }
+
+  [data-view='welcome'] .query-control .examples button:active {
+    background: var(--muted);
+  }
+
+  [data-view='welcome'] .query-control .examples svg {
+    display: block;
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: var(--muted-foreground);
+  }
+
+  /* No chip row inside the box to make room for. */
+  [data-view='welcome'] .query-control textarea {
+    padding-bottom: 4.25rem;
   }
 }

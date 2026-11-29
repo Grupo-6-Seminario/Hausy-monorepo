@@ -13,6 +13,7 @@ import {
   dragVelocity,
   type DragSample,
   FLICK,
+  halfSnap,
   nextSnap,
   rubberBand,
   settleSnap,
@@ -115,7 +116,17 @@ export function ConversationSheet({
       const height = panel.offsetHeight;
       const peekHeight = handle.offsetHeight + dockBox.offsetHeight;
       const peek = Math.max(0, height - peekHeight);
-      const half = Math.min(peek, Math.round(height * 0.45));
+      // The chat keeps room to show under the title and chips.
+      const log = body?.querySelector('[role="log"]');
+      const chatTop = log
+        ? log.getBoundingClientRect().top - panel.getBoundingClientRect().top
+        : 0;
+      const half = halfSnap({
+        height,
+        peek,
+        dock: dockBox.offsetHeight,
+        chatTop,
+      });
       // The observer's first report repeats what was just measured.
       if (
         entered &&
@@ -147,6 +158,9 @@ export function ConversationSheet({
     // Border boxes: the paddings written here must not report back.
     resize.observe(panel, { box: 'border-box' });
     resize.observe(dockBox, { box: 'border-box' });
+    // Chips added above the chat shrink it, and the half snap follows.
+    const log = body?.querySelector('[role="log"]');
+    if (log) resize.observe(log, { box: 'border-box' });
     return () => {
       // A drag in progress ends with the sheet: its listeners would write
       // to a panel that is back in the page.

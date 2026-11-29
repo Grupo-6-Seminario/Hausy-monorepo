@@ -52,20 +52,21 @@ async function search(page: Page) {
   await expect(page.getByText('Una opción en Palermo.')).toBeVisible();
 }
 
-test('the Entrevista breve offers itself once and searches again with the answers', async ({
+test('Hausy asks the situation once after the results and searches again with the answers', async ({
   page,
 }, info) => {
   const bodies = await routeTurns(page);
   await search(page);
 
-  const interview = page.getByRole('dialog', { name: '¿Qué garantía tenés?' });
+  // In the conversation on a wide screen, above the composer on a phone.
+  const interview = page.getByRole('region', { name: '¿Qué garantía tenés?' });
   await expect(interview).toBeVisible();
   await expect(interview.getByText('1 de 4')).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath('interview.png') });
   await interview.getByRole('button', { name: 'Seguro de caución' }).click();
-  // Each answer moves on by itself; the dialog is named by its question.
-  const step = page.getByRole('dialog');
+  // Each answer moves on by itself; the region is named by its question.
+  const step = page.getByRole('region', { name: /\?$/ });
   await expect(step.getByText('2 de 4')).toBeVisible();
   await step.getByRole('button', { name: 'Sí', exact: true }).click();
   await step.getByRole('button', { name: '$2M a $3M' }).click();
@@ -75,7 +76,7 @@ test('the Entrevista breve offers itself once and searches again with the answer
   await expect(
     page.getByText('Caución · ingresos comprobables · perro · $2M a $3M'),
   ).toBeVisible();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(step).toBeHidden();
   expect(bodies).toHaveLength(2);
   expect(bodies[1]).toMatchObject({
     message: '2 ambientes en Palermo',
@@ -95,16 +96,16 @@ test('the Entrevista breve offers itself once and searches again with the answer
   await expect(
     page.getByText('Caución · ingresos comprobables · perro · $2M a $3M'),
   ).toBeVisible();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('region', { name: /\?$/ })).toBeHidden();
   expect(bodies[2].qualification).toEqual(bodies[1].qualification);
 });
 
-test('"Saltar" is remembered on the next visit', async ({ page }) => {
+test('"Ahora no" is remembered on the next visit', async ({ page }) => {
   await routeTurns(page);
   await search(page);
-  const interview = page.getByRole('dialog', { name: '¿Qué garantía tenés?' });
+  const interview = page.getByRole('region', { name: '¿Qué garantía tenés?' });
   await expect(interview).toBeVisible();
-  await interview.getByRole('button', { name: 'Saltar' }).click();
+  await interview.getByRole('button', { name: 'Ahora no' }).click();
   await expect(interview).toBeHidden();
   await expect(
     page.getByRole('button', { name: 'Sumá tu garantía e ingresos' }),
@@ -114,5 +115,5 @@ test('"Saltar" is remembered on the next visit', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Sumá tu garantía e ingresos' }),
   ).toBeVisible();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('region', { name: /\?$/ })).toBeHidden();
 });

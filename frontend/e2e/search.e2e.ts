@@ -587,13 +587,13 @@ test('eligibility sections, the zero-results line and the declared qualification
   // reason under a verdict the new answers were never assessed against. Now
   // an edit searches again, and the verdicts follow what the backend assessed.
   await page.getByRole('button', { name: 'Editar' }).click();
-  const interview = page.getByRole('dialog');
+  const interview = page.getByRole('region', { name: /\?$/ });
   await expect(
     interview.getByRole('button', { name: 'Propietaria' }),
   ).toHaveAttribute('aria-pressed', 'true');
   await interview.getByRole('button', { name: 'Seguro de caución' }).click();
   await expect(interview.getByText('2 de 4')).toBeVisible();
-  await interview.getByRole('button', { name: 'Listo' }).click();
+  await interview.getByRole('button', { name: 'Dejar acá' }).click();
   await expect(interview).toBeHidden();
   await expect.poll(() => bodies.length).toBe(2);
   expect(bodies.at(-1)?.qualification).toEqual({

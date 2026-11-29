@@ -304,6 +304,8 @@ describe('PropertyCard contact intent', () => {
     expect(contact).toBeVisible();
     expect(contact).toHaveAttribute('href', sampleListing.url);
     expect(contact).toHaveAttribute('rel', 'noopener noreferrer');
+    // An icon, not the "↗" character: iOS draws that one as an emoji.
+    expect(contact).toHaveTextContent(/^Ver en Zonaprop$/);
 
     // Reachable by keyboard alone, and Enter activates it like a click.
     await userEvent.tab();
