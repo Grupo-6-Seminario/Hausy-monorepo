@@ -19,3 +19,6 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+HTMLDialogElement.prototype.show = function () {
+  this.open = true;
+};

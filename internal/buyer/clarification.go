@@ -25,6 +25,7 @@ type pendingClarification struct {
 	message   string
 	confirmed []clarification.Effect
 	resolved  []string
+	edit      *requirementEdit
 }
 
 const clarificationPreviewLimit = 50

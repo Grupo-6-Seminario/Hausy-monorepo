@@ -51,17 +51,102 @@ sampleListing.matched = sampleListing.attributes;
 
 describe('PropertyCard', () => {
   // "Sin datos de requisitos" was shown even when the ad publishes its
-  // requirements and only the searcher's own data is missing.
-  // Only absent data is tagged "Falta"; an unverifiable rule is not missing.
+  // requirements and only the searcher's own data is missing. Missing data is
+  // one muted line, never a pill.
   it.each([
-    [[], 'No publica requisitos', true],
-    [[{ reason: 'missing', rule: { fact: 'guarantee', values: ['caucion'], evidence: 'Sistema FINAER' } }], 'Publica requisitos · completá tus datos', true],
-    [[{ reason: 'unverifiable', rule: { fact: 'income_band', values: ['3'], evidence: 'Ingresos 3 veces el alquiler' } }], 'Requisito no verificable', false],
-  ])('names why eligibility is unknown (%#)', (conditions, label, missing) => {
+    [[], 'A confirmar: no publica requisitos'],
+    [[{ reason: 'missing', rule: { fact: 'guarantee', values: ['caucion'], evidence: 'Sistema FINAER' } }], 'A confirmar: publica requisitos · completá tus datos'],
+    [[{ reason: 'unverifiable', rule: { fact: 'income_band', values: ['3'], evidence: 'Ingresos 3 veces el alquiler' } }], 'A confirmar: requisito no verificable'],
+  ])('names why eligibility is unknown (%#)', (conditions, line) => {
     render(<PropertyCard listing={{ ...sampleListing, eligibility: { state: 'unknown', conditions } }} />);
-    const confirm = screen.getByRole('region', { name: 'Qué confirmar' });
-    expect(within(confirm).getByText(label)).toBeVisible();
-    expect(within(confirm).queryByText('Falta') !== null).toBe(missing);
+    expect(screen.getByText(line)).toBeVisible();
+    // The verdict's word and its reason read as one line, not twice.
+    expect(screen.getAllByText(/A confirmar/)).toHaveLength(1);
+    expect(screen.queryByText('Falta')).toBeNull();
+  });
+
+  // Seen live: an unconfirmed requirement left the card silent about what the
+  // ad does not say (CONTEXT.md, Unconfirmed requirement).
+  it('names the required qualities the ad neither supports nor contradicts', () => {
+    render(
+      <PropertyCard
+        listing={{ ...sampleListing, qualitative_fit: 'unconfirmed', matched: [] }}
+        requirements={[
+          { type: 'neighborhood', value: 'palermo' },
+          { type: 'natural_light', value: 'high' },
+          { type: 'outdoor_space', value: 'balcon' },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText('A confirmar: luz natural alta · balcón'),
+    ).toBeVisible();
+  });
+
+  it('shows the street as the title and the rest of the address as the place', () => {
+    const { rerender } = render(
+      <PropertyCard
+        listing={{ ...sampleListing, address: 'Jorge Newbery al 1800, Las Cañitas, Palermo' }}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Jorge Newbery al 1800' }),
+    ).toBeVisible();
+    expect(screen.getByText('Las Cañitas, Palermo')).toBeVisible();
+
+    // The city adds nothing in a CABA search; the barrio stands in for it.
+    rerender(
+      <PropertyCard
+        listing={{ ...sampleListing, address: 'Humboldt 1900, Capital Federal' }}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Humboldt 1900' })).toBeVisible();
+    expect(screen.getByText('Palermo')).toBeVisible();
+    expect(screen.queryByText(/Capital Federal/)).toBeNull();
+
+    rerender(<PropertyCard listing={{ ...sampleListing, address: undefined }} />);
+    expect(
+      screen.getByRole('heading', { name: 'Departamento en Palermo' }),
+    ).toBeVisible();
+  });
+
+  // Seen live: ads write the cross streets after a period, and the whole line
+  // became the title. A period after the house number ends the street; one
+  // inside an abbreviation ("Av.") does not.
+  it.each([
+    ['BONPLAND 2348. Entre Paraguay y Charcas', 'BONPLAND 2348', 'Entre Paraguay y Charcas'],
+    ['Av. Santa Fe 3200. Piso 4', 'Av. Santa Fe 3200', 'Piso 4'],
+  ])('reads "%s" as street and place', (address, street, place) => {
+    render(<PropertyCard listing={{ ...sampleListing, address }} />);
+    expect(screen.getByRole('heading', { name: street })).toBeVisible();
+    expect(screen.getByText(place)).toBeVisible();
+  });
+
+  // In the "Calificás" section the word would repeat on every card; the dot
+  // stays, named for whoever reads a card on its own.
+  it('keeps only the named dot on a card the searcher qualifies for', () => {
+    render(
+      <PropertyCard
+        listing={{ ...sampleListing, eligibility: { state: 'eligible' } }}
+      />,
+    );
+    expect(screen.getByRole('img', { name: 'Calificás' })).toBeInTheDocument();
+    expect(screen.queryByText('Calificás')).toBeNull();
+  });
+
+  // The Ventana signature: the logo's square means "acá podés alquilar".
+  it('marks the street with the orange square only when the searcher qualifies', () => {
+    const { container, rerender } = render(
+      <PropertyCard listing={{ ...sampleListing, eligibility: { state: 'eligible' } }} />,
+    );
+    expect(
+      container.querySelector('h4 .ventana-mark'),
+    ).toHaveAttribute('aria-hidden', 'true');
+
+    for (const state of ['conditionally_eligible', 'unknown', 'ineligible'] as const) {
+      rerender(<PropertyCard listing={{ ...sampleListing, eligibility: { state } }} />);
+      expect(container.querySelector('.ventana-mark')).toBeNull();
+    }
   });
 
   it('renders property price, expenses, and neighborhood', () => {
@@ -73,13 +158,13 @@ describe('PropertyCard', () => {
     expect(screen.getByText(/Humboldt al 1900/i)).toBeVisible();
   });
 
-  it('renders rooms, bedrooms, bathrooms, and floor metrics', () => {
-    render(<PropertyCard listing={sampleListing} />);
+  it('renders the metrics as one line with only the published fields', () => {
+    const { rerender } = render(<PropertyCard listing={sampleListing} />);
 
-    expect(screen.getByText(/3 amb/i)).toBeVisible();
-    expect(screen.getByText(/2 dorm/i)).toBeVisible();
-    expect(screen.getByText(/1 baño/i)).toBeVisible();
-    expect(screen.getByText(/65 m²/i)).toBeVisible();
+    expect(screen.getByText('3 amb · 2 dorm · 1 baño · 65 m²')).toBeVisible();
+
+    rerender(<PropertyCard listing={{ ...sampleListing, bathrooms: null }} />);
+    expect(screen.getByText('3 amb · 2 dorm · 65 m²')).toBeVisible();
   });
 
   it('explicitly warns when expenses are not published rather than showing zero', () => {
@@ -93,19 +178,19 @@ describe('PropertyCard', () => {
     expect(screen.getByText(/expensas no publicadas/i)).toBeVisible();
   });
 
-  it('renders attributes distinguishing between stated and inferred provenance', () => {
+  // Published facts quote the ad; an interpretation says it was inferred.
+  // The distinction is in the words, so it survives greyscale and a screen reader.
+  it('quotes published qualities and marks inferred ones as inferred', () => {
     render(<PropertyCard listing={sampleListing} />);
+    const items = within(
+      screen.getByRole('list', { name: 'Coincide con lo que pediste' }),
+    ).getAllByRole('listitem');
 
-    // Stated attribute
-    const statedBadge = screen.getByText(/luz natural: alta/i);
-    expect(statedBadge).toBeVisible();
-
-    // Inferred attribute with trust indicator
-    const inferredBadge = screen.getByText(/silencioso/i);
-    expect(inferredBadge).toBeVisible();
-
-    // Evidence quote displayed
-    expect(screen.getByText(/mucha luz natural/i)).toBeVisible();
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Luz natural: alta, «mucha luz natural»',
+      'Silencioso, inferida de «al contrafrente con vista abierta»',
+      'Contrafrente',
+    ]);
   });
 
   it('gives stated and inferred attributes distinct provenance hooks', () => {
@@ -123,44 +208,6 @@ describe('PropertyCard', () => {
     expect(statedItem.className).not.toBe(inferredItem.className);
   });
 
-  it('tags each matched attribute with where it comes from', () => {
-    render(<PropertyCard listing={sampleListing} />);
-
-    expect(screen.getByText('Inferido')).toHaveAttribute(
-      'data-provenance',
-      'inferred',
-    );
-    expect(screen.getAllByText('Publicado')[0]).toHaveAttribute(
-      'data-provenance',
-      'stated',
-    );
-  });
-
-  it('resolves the two provenance hooks to different border styles', () => {
-    const css = readFileSync(
-      path.join(
-        path.dirname(fileURLToPath(import.meta.url)),
-        '..',
-        'globals.css',
-      ),
-      'utf8',
-    );
-
-    const rule = (selector: string) => {
-      const at = css.indexOf(selector);
-      expect(at, `${selector} is missing from globals.css`).toBeGreaterThan(-1);
-      return css.slice(at, css.indexOf('}', at));
-    };
-
-    const tag = rule('.provenance-tag {');
-    const inferred = rule("[data-provenance='inferred'] {");
-
-    // Solid vs dashed carries the distinction without relying on hue, so it
-    // survives greyscale and a colorblind viewer.
-    expect(tag).toMatch(/border:\s*1px solid/);
-    expect(inferred).toMatch(/border:\s*1px dashed/);
-  });
-
   it('provides a link to the original listing source', () => {
     render(<PropertyCard listing={sampleListing} />);
 
@@ -173,15 +220,26 @@ describe('PropertyCard', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  it('marks a property only when Hausy explicitly recommends it', () => {
-    const { rerender } = render(
-      <PropertyCard listing={{ ...sampleListing, rank: 4 }} isRecommended />,
+  // The reply's "#N" points at the card by its rank; no card is singled out.
+  it('shows the rank and an anchor for it, and never a featured mark', () => {
+    const { container } = render(
+      <PropertyCard listing={{ ...sampleListing, rank: 4 }} />,
     );
 
-    expect(screen.getByText('Destacada por Hausy')).toBeVisible();
+    expect(screen.getByText('#4')).toBeVisible();
+    expect(container.querySelector('article')).toHaveAttribute(
+      'id',
+      'propiedad-4',
+    );
+    expect(screen.queryByText(/Destacada/)).toBeNull();
+  });
 
-    rerender(<PropertyCard listing={{ ...sampleListing, rank: 1 }} />);
-    expect(screen.queryByText('Destacada por Hausy')).toBeNull();
+  it('offers a single action, to the publication', () => {
+    render(<PropertyCard listing={sampleListing} />);
+
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('Zonaprop · LOUNGE PROPIEDADES S.A.')).toBeVisible();
   });
 });
 
@@ -207,7 +265,8 @@ describe('PropertyCard contact intent', () => {
     });
   }
 
-  const contactControl = () => screen.getByRole('link', { name: /contactar/i });
+  const contactControl = () =>
+    screen.getByRole('link', { name: 'Ver en Zonaprop' });
 
   // A polite live region, mounted before it has anything to say so the message
   // is announced. It deliberately avoids role="status": the search workspace
@@ -219,7 +278,7 @@ describe('PropertyCard contact intent', () => {
     return note as HTMLElement;
   };
 
-  it('offers a visible, keyboard-reachable Contactar control on the card', async () => {
+  it('offers a visible, keyboard-reachable publication link on the card', async () => {
     vi.stubGlobal('fetch', recordingBackend());
     render(<PropertyCard listing={sampleListing} />);
 
@@ -331,7 +390,7 @@ describe('PropertyCard contact intent', () => {
     expect(contact).not.toHaveAttribute('aria-disabled');
   });
 
-  it('keeps the contact control inside the cozy-green palette and pill shape', () => {
+  it('styles the card actions with theme tokens and one pill shape', () => {
     const css = readFileSync(
       path.join(
         path.dirname(fileURLToPath(import.meta.url)),
@@ -347,14 +406,15 @@ describe('PropertyCard contact intent', () => {
       return css.slice(at, css.indexOf('}', at));
     };
 
+    // Ink is the action color: the publication link is an outline, an inquiry fills.
     const contact = rule('.property-card-actions .listing-contact {');
-    expect(contact).toMatch(/background:\s*var\(--primary\)/);
-    expect(contact).toMatch(/color:\s*var\(--primary-foreground\)/);
+    expect(contact).toMatch(/color:\s*var\(--foreground\)/);
+    expect(rule('.property-card-actions .listing-inquiry {')).toMatch(
+      /background:\s*var\(--primary\)/,
+    );
     // No literal colors sneak in beside the tokens.
     expect(contact).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-
-    // Shape comes from the shared footer-action rule: one soft pill system.
-    expect(rule('.property-card-actions a {')).toMatch(
+    expect(rule('.property-card-actions :is(a, button) {')).toMatch(
       /border-radius:\s*var\(--radius-pill\)/,
     );
   });
@@ -452,7 +512,7 @@ describe('PropertyCard qualities', () => {
       />,
     );
 
-    const qualities = screen.getByRole('region', { name: 'Coincide con lo que pediste' });
+    const qualities = screen.getByRole('list', { name: 'Coincide con lo que pediste' });
     const items = within(qualities).getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Pileta');
@@ -477,16 +537,16 @@ describe('PropertyCard qualities', () => {
       />,
     );
 
-    const items = within(screen.getByRole('region', { name: 'Coincide con lo que pediste' })).getAllByRole('listitem');
+    const items = within(screen.getByRole('list', { name: 'Coincide con lo que pediste' })).getAllByRole('listitem');
     expect(items).toHaveLength(1);
-    expect(items[0]).toHaveTextContent('Gimnasio · Pileta');
-    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(items[0]).toHaveTextContent('Gimnasio · Pileta, «Piscina, SUM, Parrilla, Gimnasio»');
+    expect(screen.getAllByText(`«${sentence}»`)).toHaveLength(1);
   });
 
   it('shows no qualities when the search asked for none', () => {
     render(<PropertyCard listing={{ ...sampleListing, matched: undefined }} />);
 
-    expect(screen.queryByRole('region', { name: 'Coincide con lo que pediste' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Coincide con lo que pediste' })).toBeNull();
     expect(screen.queryByText(/luz natural/i)).toBeNull();
   });
 });
@@ -634,8 +694,10 @@ describe('PropertyCard eligibility reason', () => {
         situation={{ facts: factsFixture, declared: { guarantee: ['propietaria'] } }}
       />,
     );
-    expect(screen.getByText('No acepta seguro de caución')).toBeVisible();
-    expect(screen.queryByText('Requisito no verificable')).toBeNull();
+    expect(
+      screen.getByText('A confirmar: no acepta seguro de caución'),
+    ).toBeVisible();
+    expect(screen.queryByText(/requisito no verificable/i)).toBeNull();
   });
 
   // A missing fact outranks a discretionary rule: the verdict is unknown, so
@@ -657,7 +719,9 @@ describe('PropertyCard eligibility reason', () => {
       />,
     );
     expect(screen.queryByText(/^(Pide ingresos|La inmobiliaria|Cumplís)/)).toBeNull();
-    expect(screen.getByText('Publica requisitos · completá tus datos')).toBeVisible();
+    expect(
+      screen.getByText('A confirmar: publica requisitos · completá tus datos'),
+    ).toBeVisible();
   });
 });
 

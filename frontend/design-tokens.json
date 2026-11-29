@@ -233,10 +233,6 @@
       "$type": "duration",
       "$value": "640ms"
     },
-    "morph": {
-      "$type": "duration",
-      "$value": "560ms"
-    },
     "focusEase": {
       "$type": "cubicBezier",
       "$value": [

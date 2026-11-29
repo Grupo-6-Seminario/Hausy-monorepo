@@ -123,7 +123,6 @@
   --radius-pill: 9999px;
   --motion-fast: 180ms;
   --motion-enter: 640ms;
-  --motion-morph: 560ms;
   --motion-focus: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -235,6 +234,86 @@
   --surface-glass: rgb(21 28 30 / 92%);
   --shadow-color: rgb(0 0 0 / 30%);
   --glow-on-primary: color-mix(in srgb, var(--foreground) 38%, transparent);
+}
+
+/*
+ * Ventana: the search page (landing and workspace) and the inquiry re-point the
+ * shared tokens to the reduced system, so every rule there follows without its
+ * own colors. /ingresar and /inmobiliaria keep the palette above. Ink is the action, the orange square marks
+ * (logo, focus, "acá podés alquilar"), green only means "fits", and missing
+ * data is absence. Aliases sit here once and follow the theme on their own.
+ */
+:is(.site-shell, .inquiry-dialog) {
+  --background: #fbf9f6;
+  --foreground: #1f2a2e;
+  --card: #ffffff;
+  --muted: #f3f0eb;
+  --muted-foreground: #646e71;
+  --text-secondary: #4a5558;
+  --border: rgb(31 42 46 / 10%);
+  --input: #878e90;
+  --primary-foreground: #faf7f2;
+  --brand-mark: #c2522a;
+  --positive: #2c6a55;
+  --caution: #86580a;
+  --shadow-float: 0 12px 32px rgb(31 42 46 / 9%);
+  /* Ventana's one easing: a strong ease-out for every entrance and press. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Sheets that slide in from an edge. */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --ring: var(--brand-mark);
+  --surface-glass: var(--background);
+  --shadow-color: transparent;
+  --signal-evidence: var(--positive);
+  --signal-evidence-surface: var(--muted);
+  --signal-conditional: var(--caution);
+  --signal-conditional-surface: var(--muted);
+  --signal-missing: var(--muted-foreground);
+  --signal-missing-surface: var(--muted);
+  --signal-unknown: var(--muted-foreground);
+  --signal-unknown-surface: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.site-shell, .inquiry-dialog) {
+    --background: #101415;
+    --foreground: #f1ece3;
+    --card: #171c1d;
+    --muted: #202628;
+    --muted-foreground: #919b9c;
+    --text-secondary: #b6bebf;
+    --border: rgb(241 236 227 / 10%);
+    --input: #6d7779;
+    --primary-foreground: #121819;
+    --brand-mark: #e57d52;
+    --positive: #8fcab4;
+    --caution: #e3b866;
+    --shadow-float: 0 12px 32px rgb(0 0 0 / 45%);
+  }
+}
+
+:root[data-theme='dark'] :is(.site-shell, .inquiry-dialog) {
+  --background: #101415;
+  --foreground: #f1ece3;
+  --card: #171c1d;
+  --muted: #202628;
+  --muted-foreground: #919b9c;
+  --text-secondary: #b6bebf;
+  --border: rgb(241 236 227 / 10%);
+  --input: #6d7779;
+  --primary-foreground: #121819;
+  --brand-mark: #e57d52;
+  --positive: #8fcab4;
+  --caution: #e3b866;
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 45%);
 }
 
 @layer base {
@@ -391,13 +470,20 @@
   gap: 0.3em;
   transition:
     border-color 140ms ease,
-    background-color 140ms ease;
+    background-color 140ms ease,
+    transform 140ms var(--motion-focus);
 }
 
-.results-link:hover,
 .results-link:focus-visible {
   border-color: var(--input);
   background: var(--secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .results-link:hover {
+    border-color: var(--input);
+    background: var(--secondary);
+  }
 }
 
 .results-link:active {
@@ -435,10 +521,16 @@
     transform 180ms ease;
 }
 
-.theme-toggle:hover,
 .theme-toggle:focus-visible {
   border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
   transform: translateY(-1px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-toggle:hover {
+    border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+    transform: translateY(-1px);
+  }
 }
 
 .theme-toggle:active {
@@ -533,13 +625,6 @@
   opacity: 1;
 }
 
-/* Large surfaces take a wider, fainter light so cards never compete with the prompt. */
-.property-card[data-glow] {
-  --glow-size: 420px;
-  --glow-fill: color-mix(in srgb, var(--accent) 9%, transparent);
-  --glow-edge: color-mix(in srgb, var(--ring) 55%, transparent);
-}
-
 .auth-role[data-glow] {
   --glow-size: 260px;
   --glow-fill: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -562,23 +647,8 @@
   width: 100%;
 }
 
-[data-view='welcome'] .experience-intro > * {
-  animation: rise-in var(--motion-enter) var(--motion-focus) both;
-}
-
-[data-view='welcome'] .experience-intro > :nth-child(2) {
-  animation-delay: 80ms;
-}
-
-[data-view='welcome'] .experience-intro > :nth-child(3) {
-  animation-delay: 150ms;
-}
-
 /* Small mono labels name a region; headings carry the serif. */
-.eyebrow,
-.property-list-heading > div > p,
-.conversation-speaker,
-.card-block h5 {
+.eyebrow {
   margin: 0;
   color: var(--primary);
   font-family: var(--font-hausy-mono), monospace;
@@ -603,10 +673,6 @@
 .query-form {
   min-width: 0;
   width: 100%;
-}
-
-[data-view='welcome'] .query-form {
-  animation: rise-in 720ms var(--motion-focus) 220ms both;
 }
 
 .query-form > label {
@@ -689,8 +755,10 @@
     box-shadow 160ms ease;
 }
 
-.prompt-stage:hover .query-control {
-  border-color: var(--input);
+@media (hover: hover) and (pointer: fine) {
+  .prompt-stage:hover .query-control {
+    border-color: var(--input);
+  }
 }
 
 .query-control:focus-within {
@@ -755,10 +823,16 @@
     transform 140ms ease;
 }
 
-.query-control button:hover,
 .query-control button:focus-visible {
   background: color-mix(in srgb, var(--primary) 86%, var(--foreground));
   color: var(--primary-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .query-control button:hover {
+    background: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+    color: var(--primary-foreground);
+  }
 }
 
 .query-control button:active {
@@ -767,6 +841,17 @@
 
 .query-control-error {
   border-color: var(--destructive);
+}
+
+.query-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.query-retry {
+  font-size: 0.875rem;
 }
 
 .query-error {
@@ -817,12 +902,74 @@
  * Workspace: the conversation is a fixed column on the left, the results own
  * the rest of the page. Below 1024px the two stack.
  */
+/* The conversation's width, set by its splitter (column-resizer.tsx). Not
+   inherited, so dragging restyles the frame alone, never its children. */
+@property --conversation-width {
+  syntax: '*';
+  inherits: false;
+}
+
 [data-view='workspace'] .experience-frame {
   display: grid;
-  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  grid-template-columns: var(--conversation-width, minmax(300px, 380px)) minmax(0, 1fr);
   align-items: start;
   width: 100%;
   max-width: none;
+}
+
+/* Placed, not flowed: the splitter shares the results' cell. */
+[data-view='workspace'] .conversation-surface {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+[data-view='workspace'] .results-section {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* The splitter rides the conversation's border, as tall as the screen. */
+.column-resizer {
+  position: sticky;
+  z-index: 2;
+  top: var(--header-height);
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  width: 24px;
+  height: calc(100dvh - var(--header-height));
+  margin-left: -12px;
+  border-radius: var(--radius-control);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.column-resizer::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 40px;
+  border-radius: 2px;
+  background: var(--border);
+  content: '';
+  transform: translate(-50%, -50%);
+  transition:
+    height 160ms var(--ease),
+    background-color 140ms ease;
+}
+
+.column-resizer:focus-visible::before,
+.column-resizer:active::before {
+  height: 72px;
+  background: var(--text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .column-resizer:hover::before {
+    height: 72px;
+    background: var(--input);
+  }
 }
 
 [data-view='workspace'] .conversation-surface {
@@ -886,13 +1033,47 @@
   list-style: none;
 }
 
-.criteria li {
-  padding: 0.3rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--card);
-  font-size: 0.8125rem;
-  line-height: 1.3;
+.criterion {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem 0 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--input) 55%, transparent);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.criterion svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+
+/* While a follow-up runs the chips wait; they stay focusable. */
+.criterion[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .criterion:not([aria-disabled='true']):hover {
+    border-color: var(--input);
+  }
+
+  .criterion:not([aria-disabled='true']):hover svg {
+    color: var(--foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .criterion {
+    min-height: 44px;
+  }
 }
 
 /* Positioned: the newest turn's offsetTop is measured from here when it scrolls into view. */
@@ -910,11 +1091,10 @@
   scrollbar-color: var(--border) transparent;
 }
 
-.conversation-turn,
-.conversation-pending {
+.conversation-turn {
   display: grid;
   gap: 1rem;
-  animation: rise-in 420ms var(--motion-focus) both;
+  animation: fade-in 200ms ease-out backwards;
 }
 
 .message {
@@ -923,20 +1103,11 @@
   overflow-wrap: anywhere;
 }
 
-.conversation-speaker {
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-}
-
 .message-user {
   justify-items: end;
 }
 
-.message-user .conversation-speaker {
-  text-align: right;
-}
-
-.message-user > p:last-child {
+.message-bubble {
   max-width: 92%;
   margin: 0;
   padding: 0.625rem 0.875rem;
@@ -946,10 +1117,60 @@
   line-height: 1.5;
 }
 
-.message-working > p:last-of-type {
+.message-meta {
   margin: 0;
   color: var(--muted-foreground);
-  font-size: 0.9375rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+/* One indicator per turn, from what the stream reported. */
+.turn-progress {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.turn-progress p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.turn-progress p[data-active] {
+  color: var(--text-secondary);
+}
+
+.turn-progress svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.progress-mark {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.progress-mark::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+  animation: progress-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes progress-pulse {
+  from {
+    opacity: 0.3;
+  }
 }
 
 .agent-reply {
@@ -996,24 +1217,70 @@
   font-weight: 700;
 }
 
-.working-line {
-  display: block;
+.agent-reply hr {
   width: 100%;
-  height: 3px;
-  margin-top: 0.9rem;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: var(--muted);
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 
-.working-line::after {
-  display: block;
-  width: 30%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--primary);
-  content: '';
-  animation: progress-sweep 1.4s ease-in-out infinite;
+/* "#N" names a card: a small outlined numeral that shows it. */
+.reply-reference {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding: 0 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--input) 60%, transparent);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 0.1em;
+}
+
+:is(.message-meta button, .query-retry) {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 3px;
+}
+
+.message-meta button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reply-reference:hover {
+    border-color: var(--brand-mark);
+    color: var(--foreground);
+  }
+
+  :is(.message-meta button:enabled, .query-retry):hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* The text actions get a 44px touch area without growing the line. */
+@media (pointer: coarse) {
+  :is(.reply-reference, .message-meta button, .query-retry) {
+    position: relative;
+  }
+
+  :is(.reply-reference, .message-meta button, .query-retry)::before {
+    position: absolute;
+    inset: -12px -6px;
+    content: '';
+  }
 }
 
 [data-view='workspace'] .agent-reply {
@@ -1054,6 +1321,92 @@
   min-height: 40px;
   padding-inline: 1.125rem;
   font-size: 0.875rem;
+}
+
+/*
+ * Ventana chrome. The header sits one step above the page, on the raised
+ * surface with a hairline: the logo, its links as plain text and the theme
+ * switch. No pointer light, no focus glow, no uppercase labels, no italic
+ * emphasis.
+ */
+.site-shell {
+  --header-height: 64px;
+}
+
+.site-shell .site-header {
+  padding-inline: 32px;
+  border-bottom-color: var(--border);
+  background: var(--muted);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.site-shell .brand {
+  font-size: 2rem;
+}
+
+.site-shell .brand-mark {
+  width: 8px;
+  height: 8px;
+}
+
+.site-shell .results-link {
+  padding-inline: 0.5rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+}
+
+.site-shell .theme-toggle {
+  border-color: transparent;
+  background: transparent;
+}
+
+.site-shell .theme-toggle svg {
+  color: var(--text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-shell .results-link:hover {
+    background: transparent;
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .site-shell .theme-toggle:hover {
+    transform: none;
+  }
+}
+
+/* The landing keeps the light under its composer (the WebGPU luminary, or
+   this glow where WebGPU is missing); the workspace stays quiet. */
+.site-shell [data-glow]::before,
+.site-shell [data-glow]::after,
+.site-shell[data-view='workspace'] .prompt-stage::after {
+  content: none;
+}
+
+.site-shell .conversation-surface {
+  background: var(--background);
+}
+
+.site-shell .query-control:focus-within {
+  border-color: var(--text-secondary);
+  box-shadow: none;
+}
+
+:is(.site-shell, .inquiry-dialog) .eyebrow {
+  color: var(--muted-foreground);
+  font-family: var(--font-hausy-sans), Arial, sans-serif;
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:is(.site-shell, .inquiry-dialog) em {
+  font-style: normal;
 }
 
 .clarification-card {
@@ -1110,242 +1463,461 @@
 
 .results-section {
   min-width: 0;
-  max-width: 1040px;
-  padding: 3rem clamp(1.5rem, 4vw, 3rem) 4rem;
+  max-width: 940px;
+  padding: 2rem clamp(1.5rem, 4vw, 2.5rem) 4rem;
   scroll-margin-top: var(--header-height);
 }
 
-.property-list-heading {
-  display: grid;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
+/* The header is the count; the situation line sits under it. */
 .property-list-heading h2 {
-  margin: 0.5rem 0 0;
+  margin: 0;
   font-family: var(--font-hausy-serif), Georgia, serif;
-  font-size: clamp(2rem, 3.4vw, 2.75rem);
+  font-size: 2rem;
   font-weight: 400;
-  letter-spacing: -0.015em;
-  line-height: 1.08;
-}
-
-.property-list-heading > span {
-  color: var(--muted-foreground);
-  font-size: 1rem;
-}
-
-.provenance-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 0 1.5rem;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-}
-
-/* Where a fact comes from: published (solid), inferred (dashed), missing (warm). */
-.provenance-legend > span,
-.provenance-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-self: end;
-  padding: 0.125rem 0.4rem;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  font-family: var(--font-hausy-mono), monospace;
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-[data-provenance='stated'] {
-  border-color: color-mix(in srgb, var(--signal-evidence) 25%, transparent);
-  background: var(--signal-evidence-surface);
-  color: var(--signal-evidence);
-}
-
-[data-provenance='inferred'] {
-  border: 1px dashed var(--muted-foreground);
-  color: var(--foreground);
-}
-
-[data-provenance='missing'] {
-  border-color: color-mix(in srgb, var(--signal-missing) 30%, transparent);
-  background: var(--signal-missing-surface);
-  color: var(--signal-missing);
+  letter-spacing: -0.01em;
+  line-height: 2.375rem;
 }
 
 .situation-bar {
-  margin-bottom: 1.5rem;
+  margin: 0.375rem 0 2rem;
 }
 
+.property-list > :not(.property-list-heading, .situation-bar) {
+  transition: opacity 200ms ease;
+}
+
+.results-section[aria-busy='true']
+  .property-list
+  > :not(.property-list-heading, .situation-bar) {
+  opacity: 0.55;
+}
+
+.results-section[aria-busy='true'] .property-list-heading h2 {
+  color: var(--muted-foreground);
+}
+
+/* One quiet line: what was declared, then "Editar" as a text action. */
 .qualification-chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
+  align-items: baseline;
+  gap: 0 0.5rem;
   margin: 0;
-  padding: 0.75rem 0.875rem 0.75rem 1.125rem;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  background: var(--card);
+  color: var(--text-secondary);
   font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
-.situation-label {
-  color: var(--primary);
-  font-weight: 600;
-}
-
-.qualification-chips > span:nth-child(2) {
-  padding: 0.3rem 0.75rem;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-/* Nothing declared yet reads as a gap, not as a value. */
-.qualification-chips > span[data-declared='false'] {
-  background: var(--secondary);
+.qualification-chips > .situation-tail {
   color: var(--muted-foreground);
+}
+
+.qualification-chips > span[data-declared]::first-letter {
+  text-transform: uppercase;
 }
 
 .qualification-chips button {
-  min-height: 40px;
-  margin-left: auto;
-  padding: 0 1.125rem;
+  min-height: 24px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: none;
+  color: var(--foreground);
   cursor: pointer;
   font: inherit;
-  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 140ms ease;
 }
 
-.qualification-chips button:active {
+@media (hover: hover) and (pointer: fine) {
+  .qualification-chips button:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Before any answer, the line's one action: "＋ Sumá tu garantía e ingresos". */
+.qualification-chips .situation-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.qualification-chips .situation-add svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/*
+ * The Entrevista breve. In the page it opens under the situation line,
+ * growing from it, and pushes the list down instead of covering it. On a
+ * phone (below) it is a bottom sheet over the results.
+ */
+.situation-interview {
+  position: static;
+  width: min(100%, 28rem);
+  max-width: none;
+  max-height: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--card);
+  color: var(--foreground);
+  transform-origin: top left;
+  opacity: 0;
+  transform: scale(0.97);
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms var(--ease),
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+}
+
+.situation-interview[open] {
+  display: grid;
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+}
+
+@starting-style {
+  .situation-interview[open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.situation-interview-top {
+  padding: 0.5rem 0.5rem 0 1rem;
+}
+
+.situation-interview-grab {
+  display: none;
+}
+
+.situation-interview-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+}
+
+.situation-interview-back {
+  margin-left: -0.5rem;
+}
+
+.situation-interview-progress {
+  margin: 0 auto 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+}
+
+.situation-interview-body {
+  padding: 0.25rem 1rem 1.25rem;
+}
+
+.situation-interview-body h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+  outline: none;
+}
+
+.situation-interview-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.situation-interview-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  text-align: left;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms var(--ease);
+}
+
+.situation-interview-options button:active {
   transform: scale(0.97);
 }
 
-.situation-bar .qualification-panel {
-  margin-top: 0.75rem;
+.situation-interview-options button[aria-pressed='true'] {
+  border-color: var(--foreground);
 }
 
-.selection-guide {
-  margin: 0 0 1.5rem;
+.situation-interview-options svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 140ms ease,
+    transform 140ms var(--ease);
+}
+
+.situation-interview-options button[aria-pressed='true'] svg {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .situation-interview-options button:hover {
+    background: var(--muted);
+  }
+}
+
+.situation-interview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.situation-interview-foot p {
+  margin: 0;
   color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.situation-interview-clear {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
   font-size: 0.875rem;
-  line-height: 1.5;
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .situation-interview {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 92dvh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    box-shadow: var(--shadow-float);
+    opacity: 1;
+    transform: translateY(100%);
+    transition:
+      transform 200ms var(--ease),
+      display 200ms allow-discrete,
+      overlay 200ms allow-discrete;
+  }
+
+  .situation-interview[open] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    transform: none;
+    transition-duration: 360ms;
+    transition-timing-function: var(--ease-drawer);
+  }
+
+  @starting-style {
+    .situation-interview[open] {
+      transform: translateY(100%);
+    }
+  }
+
+  .situation-interview::backdrop {
+    background: rgb(16 20 21 / 40%);
+    opacity: 0;
+    transition:
+      opacity 200ms ease,
+      display 200ms allow-discrete,
+      overlay 200ms allow-discrete;
+  }
+
+  .situation-interview[open]::backdrop {
+    opacity: 1;
+    transition-duration: 360ms;
+  }
+
+  @starting-style {
+    .situation-interview[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  /* The handle and the bar above the question drag the sheet down. */
+  .situation-interview-top {
+    padding-top: 0.5rem;
+    touch-action: none;
+  }
+
+  .situation-interview-grab {
+    display: block;
+    width: 2.25rem;
+    height: 0.25rem;
+    margin: 0 auto 0.25rem;
+    border-radius: 999px;
+    background: var(--input);
+    opacity: 0.6;
+  }
+
+  .situation-interview-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .situation-interview-foot {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Reduced motion: the panel and the sheet only fade. */
+@media (prefers-reduced-motion: reduce) {
+  .situation-interview,
+  .situation-interview[open] {
+    transform: none;
+    transition-property: opacity, display, overlay;
+  }
+
+  .situation-interview {
+    opacity: 0;
+  }
+
+  .situation-interview[open] {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .situation-interview[open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
 }
 
 .property-list > ol,
 .eligibility-section > ol,
 .refused-listings ol {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* A listing reads like a printed sheet: header, facts, then what to check. */
+/*
+ * A listing as Ventana draws it, without a photo until real ones exist: the
+ * street, its price, one line of metrics, the verdict and why, the ad's words,
+ * what is still unconfirmed, and one action.
+ */
 .property-card {
   container-type: inline-size;
   display: grid;
-  overflow: hidden;
+  gap: 0.5rem;
+  padding: 1.25rem 1.5rem;
   border: 1px solid var(--border);
   border-radius: 1.25rem;
   background: var(--card);
-  animation: card-arrive 520ms var(--motion-focus) both;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition:
+    outline-color 200ms ease,
+    background-color 200ms ease;
+  animation: fade-in 200ms ease-out backwards;
 }
 
-.eligibility-section > ol > li:nth-child(2) .property-card {
-  animation-delay: 60ms;
+[data-enter] > .property-card {
+  animation: card-rise 280ms var(--ease) backwards;
 }
 
-.eligibility-section > ol > li:nth-child(3) .property-card {
-  animation-delay: 120ms;
+[data-enter='1'] > .property-card {
+  animation-delay: 40ms;
 }
 
-.property-card-featured {
-  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
+[data-enter='2'] > .property-card {
+  animation-delay: 70ms;
 }
 
-.property-card-header,
-.eligibility-reason,
-.property-summary,
-.property-metrics,
-.card-block,
-.property-card-footer {
-  padding-inline: 1.625rem;
-}
-
-/* Why the badge says what it says, in this listing's numbers. */
-.eligibility-reason {
-  max-width: 70ch;
-  margin: 0.5rem 0 0;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.eligibility-reason + .eligibility-reason {
-  margin-top: 0.25rem;
+/* A reply's "#N" brought this card into view. */
+.property-card[data-highlighted] {
+  outline-color: var(--brand-mark);
+  background: var(--muted);
 }
 
 .property-card-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding-top: 1.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem 1.5rem;
 }
 
-.listing-fit {
-  padding: 0.3rem 0.7rem;
-  border-radius: var(--radius-pill);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 0.75rem;
-  font-weight: 500;
+.listing-title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.5rem;
 }
 
 .listing-rank {
-  margin-left: auto;
-  padding: 0.15rem 0.45rem;
-  border-radius: 6px;
-  background: var(--secondary);
+  color: var(--muted-foreground);
   font-family: var(--font-hausy-mono), monospace;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
-.property-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem 1.5rem;
-  padding-block: 0.75rem 1.25rem;
-}
-
-.property-summary h4 {
+.property-card h4 {
+  grid-column: 2;
   margin: 0;
   font-family: var(--font-hausy-serif), Georgia, serif;
-  font-size: 1.75rem;
+  font-size: 1.25rem;
   font-weight: 400;
-  line-height: 1.15;
+  line-height: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* Ventana's signature: the logo's square beside a street you can rent. */
+.ventana-mark {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 0.5rem;
+  border-radius: 1px;
+  background: var(--brand-mark);
+  vertical-align: 0.1em;
 }
 
 .listing-place {
-  margin: 0.35rem 0 0;
+  grid-column: 2;
+  margin: 0;
   color: var(--muted-foreground);
-  font-size: 0.9375rem;
-}
-
-.listing-place::first-letter {
-  text-transform: uppercase;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
 .listing-price {
@@ -1354,106 +1926,124 @@
 
 .listing-price p {
   margin: 0;
-  font-size: 1.625rem;
-  font-weight: 600;
+  font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  font-weight: 500;
+  line-height: 1.75rem;
   white-space: nowrap;
 }
 
-.listing-price p > span {
+.listing-price p > span,
+.listing-price > span {
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
 .listing-price > span {
   display: block;
-  margin-top: 0.2rem;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .property-metrics {
-  display: flex;
-  flex-wrap: wrap;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+}
+
+.card-verdict {
+  margin: 0;
+}
+
+/* The qualifying dot: the section names it, so it stands without a word and
+   opens the line that says why. */
+.qualifies-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.5rem;
+  fill: var(--positive);
+  vertical-align: middle;
+}
+
+/* Verdict: a dot and its word, never a filled badge. */
+.verdict {
+  display: inline-flex;
+  align-items: center;
   gap: 0.5rem;
-  margin: 0;
-  padding-block: 1rem;
-  border-top: 1px solid var(--border);
-  list-style: none;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
 }
 
-.property-metrics li {
-  padding: 0.3rem 0.65rem;
-  border-radius: 8px;
-  background: var(--secondary);
-  font-size: 0.875rem;
+.verdict::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
 }
 
-.card-block {
-  display: grid;
-  align-content: start;
-  gap: 0.75rem;
-  padding-block: 1rem 1.25rem;
-  border-top: 1px solid var(--border);
+.verdict[data-state='eligible'] {
+  color: var(--positive);
 }
 
-.card-block h5 {
+.verdict[data-state='conditionally_eligible'] {
+  color: var(--caution);
+}
+
+.verdict:is([data-state='unknown'], [data-state='ineligible']) {
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
 }
 
-.card-block ul {
-  display: grid;
-  gap: 0.625rem;
+/* Unknown is the verdict nobody has made yet: its dot is open. */
+.verdict[data-state='unknown']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.eligibility-reason,
+.card-asks,
+.card-confirm {
+  max-width: 70ch;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
-.card-block q {
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.eligibility-conditions q {
-  color: var(--foreground);
-  font-family: var(--font-hausy-serif), Georgia, serif;
-  font-size: 1.0625rem;
-}
-
-/* What it matches beside what to confirm, when the card is wide enough. */
-.card-checks {
-  display: grid;
-}
-
-@container (min-width: 620px) {
-  .card-checks:has(.card-confirm):has(.property-evidence) {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-
-  .card-checks .card-confirm {
-    border-left: 1px solid var(--border);
-  }
+.property-card[data-state='conditionally_eligible'] .eligibility-reason {
+  color: var(--caution);
 }
 
 .card-confirm {
-  background: color-mix(in srgb, var(--secondary) 45%, var(--card));
+  color: var(--muted-foreground);
 }
 
-.card-checks li {
+.card-evidence {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.25rem 0.75rem;
-  font-size: 0.9375rem;
-  line-height: 1.4;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  list-style: none;
 }
 
-.card-checks li > q {
-  grid-column: 1 / -1;
+.card-quote {
+  color: var(--foreground);
+  font-family: var(--font-hausy-serif), Georgia, serif;
+  font-size: 1rem;
+}
+
+.card-inferred {
+  color: var(--muted-foreground);
 }
 
 .property-card-footer {
@@ -1461,12 +2051,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding-block: 1rem;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem 1rem;
+  margin-top: 0.25rem;
 }
 
-.property-card-footer > span {
+.listing-source-name {
   min-width: 0;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
@@ -1474,52 +2063,96 @@
 
 .property-card-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 1rem;
 }
 
-.property-card-actions a {
+.property-card-actions :is(a, button) {
   display: inline-flex;
-  min-height: 44px;
+  min-height: 36px;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0 1.25rem;
-  border: 1px solid var(--primary);
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 1rem;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  font-size: 0.9375rem;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   transition:
+    transform 140ms var(--motion-focus),
+    border-color 140ms ease,
     background-color 140ms ease,
-    transform 140ms ease;
+    text-decoration-color 140ms ease;
 }
 
-.property-card-actions a:active {
+.property-card-actions :is(a, button):active {
   transform: scale(0.97);
 }
 
-/* Contacting is the searcher's action on a card; the publication link stays secondary. */
+/* The publication: an outline, ink on the card. */
 .property-card-actions .listing-contact {
+  border-color: var(--input);
+  color: var(--foreground);
+}
+
+/* A managed listing: the inquiry fills with ink, the ad steps back to a link. */
+.property-card-actions .listing-inquiry {
   background: var(--primary);
   color: var(--primary-foreground);
 }
 
-.property-card-actions .listing-contact:hover {
-  background: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+.property-card-actions .listing-link {
+  padding-inline: 0;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 3px;
 }
 
-.property-card-actions .listing-source {
-  color: var(--primary);
+@media (hover: hover) and (pointer: fine) {
+  .property-card-actions .listing-contact:hover {
+    border-color: var(--foreground);
+  }
+
+  .property-card-actions .listing-inquiry:hover {
+    background: color-mix(in srgb, var(--primary) 88%, var(--card));
+  }
+
+  .property-card-actions .listing-link:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
-.property-card-actions .listing-source:hover {
-  background: var(--accent);
+@media (pointer: coarse) {
+  .property-card-actions :is(a, button) {
+    min-height: 44px;
+  }
 }
 
-.property-card-actions svg {
-  width: 0.95rem;
-  height: 0.95rem;
+/* Narrow cards stack the price under the street and widen the action. */
+@container (max-width: 420px) {
+  .property-card-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .listing-price {
+    text-align: left;
+  }
+
+  .property-card-actions {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .property-card-actions :is(.listing-contact, .listing-inquiry) {
+    flex: 1 1 auto;
+  }
 }
 
 /* Tracking feedback only. It takes a full row so it never resizes the controls,
@@ -1553,40 +2186,26 @@
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
   border-radius: var(--radius-card);
   background: var(--card);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--primary) 5%, transparent);
-  animation: card-arrive 540ms var(--motion-focus) 140ms both;
 }
 
-.property-skeletons > :nth-child(2) {
-  animation-delay: 220ms;
-}
-
-.property-skeletons > :nth-child(3) {
-  animation-delay: 300ms;
-}
-
-/* One soft band of accent light passes over each ghost, one card after another. */
 .property-skeleton::after {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    100deg,
-    transparent 30%,
-    color-mix(in srgb, var(--accent) 14%, transparent) 50%,
-    transparent 70%
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--muted-foreground) 8%, transparent),
+    transparent
   );
   content: '';
-  pointer-events: none;
-  translate: -100% 0;
-  animation: ghost-sheen 2.2s cubic-bezier(0.4, 0, 0.2, 1) 700ms infinite;
+  transform: translateX(-100%);
+  animation: skeleton-sheen 1.4s linear infinite;
 }
 
-.property-skeletons > :nth-child(2)::after {
-  animation-delay: 850ms;
-}
-
-.property-skeletons > :nth-child(3)::after {
-  animation-delay: 1000ms;
+@keyframes skeleton-sheen {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .property-skeleton [data-slot='skeleton'] {
@@ -2489,16 +3108,6 @@
   }
 }
 
-@keyframes progress-sweep {
-  0% {
-    transform: translateX(-120%);
-  }
-
-  100% {
-    transform: translateX(430%);
-  }
-}
-
 @keyframes settle-in {
   from {
     opacity: 0;
@@ -2523,13 +3132,6 @@
   }
 }
 
-@keyframes ghost-sheen {
-  65%,
-  100% {
-    translate: 100% 0;
-  }
-}
-
 @keyframes card-arrive {
   from {
     opacity: 0;
@@ -2543,158 +3145,100 @@
 }
 
 /*
- * View morphs (lib/view-transition.ts).
- *
- * Sending a message keeps what the reader is looking at on screen: the
- * composer glides to its place in the workspace, the headline contracts, and
- * the typed text travels up into the conversation as the first bubble. The
- * shortlist, still ghost cards, slides in beside it. Everything else
- * cross-fades underneath.
- *
- * Names exist only while `data-morphing` is set, so they never constrain the
- * page at rest. Reduced motion never starts a morph.
+ * Landing to workspace (lib/view-transition.ts): Split. The landing fades out
+ * in 120ms while the workspace, live underneath, makes its own entrance: the
+ * conversation panel slides 24px in from the left in 280ms and the results
+ * fade in 200ms after 120ms. Nothing travels between the two views.
  */
-/* Unchanged on both sides, so it holds still while the page changes under it. */
-[data-morphing] .site-header {
-  view-transition-name: site-header;
+:root[data-morphing]::view-transition-old(root) {
+  animation: fade-out 120ms ease-out both;
 }
 
-[data-morphing] .query-form {
-  view-transition-name: composer;
+:root[data-morphing]::view-transition-new(root) {
+  animation: fade-in 120ms ease-out both;
 }
 
-[data-morphing] .experience-intro h1 {
-  /* Hug the text, so the old and new headlines scale with their type size. */
-  width: fit-content;
-  view-transition-name: hero-title;
+[data-view='workspace'] .conversation-surface {
+  animation: split-panel 280ms var(--ease) backwards;
 }
 
-[data-morphing] .results-section {
-  view-transition-name: results;
+[data-view='workspace'] .results-section {
+  animation: fade-in 200ms ease-out 120ms backwards;
 }
 
-/* Before the update the text is in the composer; after it, in the bubble. */
-[data-morphing] .query-control textarea:not(:placeholder-shown),
-[data-morphing] .conversation-pending .message-user > p:last-child {
-  view-transition-name: sent-message;
-}
-
-::view-transition-group(*) {
-  animation-duration: var(--motion-morph);
-  animation-timing-function: var(--motion-focus);
-}
-
-/*
- * A turn: short, symmetric cross-fades. What differs hands over quickly, and
- * what is the same on both sides (earlier turns, the headline) stays solid,
- * because matching fades always add up to full opacity.
- */
-::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-old(hero-title),
-::view-transition-new(hero-title) {
-  animation-duration: 200ms;
-  animation-timing-function: linear;
-}
-
-/*
- * The welcome view becoming the workspace replaces almost everything, so the
- * old page clears before the new one settles in, and the two headlines hand
- * over instead of overlapping.
- */
-:root[data-morphing='workspace']::view-transition-old(root) {
-  animation: morph-fade-out 150ms ease-out both;
-}
-
-:root[data-morphing='workspace']::view-transition-new(root) {
-  animation: morph-fade-in 320ms cubic-bezier(0.4, 0, 0.2, 1) 40ms both;
-}
-
-:root[data-morphing='workspace']::view-transition-old(hero-title) {
-  animation: morph-fade-out 200ms ease-in both;
-}
-
-:root[data-morphing='workspace']::view-transition-new(hero-title) {
-  animation: morph-fade-in 320ms ease-out 160ms both;
-}
-
-/* The composer's label and action swap quickly; its box does the travelling. */
-::view-transition-old(composer),
-::view-transition-new(composer) {
-  animation-duration: 140ms;
-  animation-timing-function: ease;
-}
-
-/*
- * The text keeps its size while it travels. Both snapshots are offset by the
- * composer's text inset, so the typed words and the bubble's words coincide
- * the whole way and the cross-fade between them cannot be seen.
- */
-::view-transition-old(sent-message),
-::view-transition-new(sent-message) {
-  inline-size: auto;
-  block-size: auto;
-}
-
-::view-transition-old(sent-message) {
-  animation:
-    morph-sent-inset-out var(--motion-morph) var(--motion-focus) both,
-    morph-fade-out 180ms linear 100ms both;
-}
-
-::view-transition-new(sent-message) {
-  animation:
-    morph-sent-inset-in var(--motion-morph) var(--motion-focus) both,
-    morph-fade-in 180ms linear 80ms both;
-}
-
-/* Only one side exists: the shortlist arrives. */
-::view-transition-new(results):only-child {
-  animation: morph-step-in 600ms var(--motion-focus) 60ms both;
-}
-
-:root {
-  /* Where the side panel moves: sideways beside the conversation, down below it. */
-  --morph-aside: 2.5rem 0;
-}
-
-@keyframes morph-fade-in {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
 }
 
-@keyframes morph-fade-out {
+@keyframes fade-out {
   to {
     opacity: 0;
   }
 }
 
-@keyframes morph-sent-inset-out {
-  to {
-    translate: calc(-1 * var(--composer-inset-inline))
-      calc(-1 * var(--composer-inset-block));
-  }
-}
-
-@keyframes morph-sent-inset-in {
-  from {
-    translate: var(--composer-inset-inline) var(--composer-inset-block);
-  }
-}
-
-@keyframes morph-step-in {
+@keyframes split-panel {
   from {
     opacity: 0;
-    translate: var(--morph-aside);
+    transform: translateX(-24px);
   }
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/*
+ * Workspace presses: everything pressable answers with the same small scale,
+ * animated, and changes color without \`transition: all\`.
+ */
+.site-shell[data-view='workspace']
+  :is(
+    .new-search,
+    .criterion,
+    .reply-reference,
+    .message-meta button,
+    .query-retry,
+    .qualification-chips button,
+    .refused-toggle,
+    .clarification-other,
+    .clarification-choice,
+    .theme-toggle,
+    .results-link,
+    [data-slot='button']
+  ) {
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    text-decoration-color 140ms ease,
+    opacity 200ms ease,
+    transform 140ms var(--ease);
+}
+
+.site-shell[data-view='workspace']
+  :is(
+    .new-search,
+    .criterion:not([aria-disabled='true']),
+    .reply-reference,
+    .message-meta button:enabled,
+    .query-retry,
+    .qualification-chips button,
+    .refused-toggle,
+    .clarification-other,
+    .clarification-choice,
+    .theme-toggle,
+    .results-link,
+    [data-slot='button']:enabled
+  ):active {
+  transform: scale(0.97);
 }
 
 @media (max-width: 1180px) {
-  :root {
-    --morph-aside: 0 1.5rem;
-  }
-
   .auth-frame {
     grid-template-columns: minmax(0, 1fr);
     max-width: 640px;
@@ -2723,6 +3267,10 @@
 @media (max-width: 1024px) {
   [data-view='workspace'] .experience-frame {
     display: block;
+  }
+
+  .column-resizer {
+    display: none;
   }
 
   [data-view='workspace'] .conversation-surface {
@@ -2833,23 +3381,14 @@
     padding-inline: 14px;
   }
 
-  [data-view='welcome'] .experience-frame {
-    padding-block: 2.5rem 3rem;
-  }
-
   :root {
     --composer-inset-inline: 1rem;
   }
 
   .query-control textarea {
-    min-height: 168px;
-    padding-bottom: 4.75rem;
-    font-size: 1.0625rem;
-  }
-
-  /* A touch keyboard has no Shift + Enter to explain. */
-  [data-view='welcome'] .query-hint {
-    display: none;
+    min-height: 136px;
+    padding-bottom: 4.5rem;
+    font-size: 1rem;
   }
 
   .query-control button {
@@ -2858,34 +3397,26 @@
   }
 
   .results-section {
-    padding: 2rem 14px 3rem;
+    padding: 1.5rem 14px 3rem;
   }
 
-  .property-card-header,
-  .eligibility-reason,
-  .property-summary,
-  .property-metrics,
-  .card-block,
-  .property-card-footer {
-    padding-inline: 1.125rem;
+  .site-shell .site-header {
+    padding-inline: 16px;
   }
 
-  .property-summary {
-    grid-template-columns: minmax(0, 1fr);
+  /* The phone header keeps its links whole: the wordmark shows its condensed
+     "h" and mark, as it does once the page scrolls. */
+  .site-shell[data-view='workspace'] .brand-tail {
+    display: none;
   }
 
-  .listing-price {
-    text-align: left;
+  .site-shell .results-link {
+    padding-inline: 0.375rem;
+    font-size: 0.8125rem;
   }
 
-  .property-card-actions,
-  .property-card-actions a {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-
-  .qualification-chips button {
-    margin-left: 0;
+  .property-card {
+    padding: 1rem;
   }
 
   .property-skeleton-footer {
@@ -2911,6 +3442,359 @@
 .conversation-return svg {
   width: 1rem;
   height: 1rem;
+}
+
+/*
+ * The phone workspace. Wider screens never see these wrappers: the sheet's
+ * parts sit in the page as before. Below 640px, once there are results, the
+ * results are the page and the conversation is a sheet over them, its
+ * composer docked at the bottom. The panel's position is written by script
+ * (app/components/conversation-sheet.tsx), never by a CSS variable.
+ */
+.conversation-sheet,
+.sheet-panel,
+.sheet-body,
+.sheet-dock {
+  display: contents;
+}
+
+.header-compact {
+  display: none;
+}
+
+/* One menu for what the phone header has no room for, grown from its button. */
+.header-menu {
+  position: fixed;
+  inset: calc(var(--header-height) - 4px) 8px auto auto;
+  width: 232px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-float);
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity 120ms var(--ease),
+    transform 120ms var(--ease),
+    display 120ms allow-discrete,
+    overlay 120ms allow-discrete;
+}
+
+.header-menu:popover-open {
+  display: grid;
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+}
+
+@starting-style {
+  .header-menu:popover-open {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.header-menu :is(a, button) {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: 0.9375rem;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 140ms ease;
+  user-select: none;
+}
+
+.header-menu :is(a, button):active {
+  background: var(--muted);
+}
+
+.header-menu button:last-child {
+  margin-top: 4px;
+  box-shadow: 0 -1px 0 var(--border);
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+
+.header-menu [data-theme-icon] {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.header-menu [data-theme-icon='dark'] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .header-menu [data-theme-icon='light'] {
+    display: none;
+  }
+
+  :root:not([data-theme='light']) .header-menu [data-theme-icon='dark'] {
+    display: inline;
+  }
+}
+
+:root[data-theme='dark'] .header-menu [data-theme-icon='light'] {
+  display: none;
+}
+
+:root[data-theme='dark'] .header-menu [data-theme-icon='dark'] {
+  display: inline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .header-menu :is(a, button):hover {
+    background: var(--muted);
+  }
+}
+
+/* A touch keyboard has no Enter shortcut to explain. */
+@media (pointer: coarse) {
+  [data-view='workspace'] .query-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The landing keeps its theme switch beside the menu; the workspace moves it
+     into the menu. */
+  .site-shell .header-nav,
+  .site-shell[data-view='workspace'] .theme-toggle {
+    display: none;
+  }
+
+  .site-shell .header-compact {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .header-count,
+  .header-menu-button {
+    display: inline-flex;
+    min-width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    transition:
+      background-color 140ms ease,
+      transform 140ms var(--ease);
+    user-select: none;
+  }
+
+  .header-count svg,
+  .header-menu-button svg {
+    width: 18px;
+    height: 18px;
+    color: var(--text-secondary);
+  }
+
+  .header-count:active,
+  .header-menu-button:active {
+    transform: scale(0.97);
+  }
+
+  .header-menu-button:has(+ :popover-open) {
+    background: var(--muted);
+  }
+
+  /* The surface keeps no box: its sheet and dock are fixed to the screen. */
+  .site-shell[data-sheet] .conversation-surface {
+    position: static;
+    height: 0;
+    overflow: visible;
+    border: 0;
+    animation: none;
+  }
+
+  .site-shell[data-sheet] .sheet-panel {
+    position: fixed;
+    z-index: 15;
+    inset: calc(var(--header-height) + 8px) 0 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    background: var(--card);
+    box-shadow: 0 -8px 24px rgb(31 42 46 / 7%);
+    will-change: transform;
+  }
+
+  .site-shell[data-sheet] .sheet-handle {
+    flex: none;
+    padding-top: 6px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .site-shell[data-sheet] .sheet-handle:active {
+    cursor: grabbing;
+  }
+
+  .sheet-grab {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto;
+    border-radius: 999px;
+    background: var(--input);
+    opacity: 0.6;
+  }
+
+  .sheet-line {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.5rem 0.25rem 1rem;
+  }
+
+  .sheet-status {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sheet-cycle {
+    display: inline-flex;
+    flex: none;
+    min-height: 44px;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.875rem;
+    transition:
+      color 140ms ease,
+      transform 140ms var(--ease);
+  }
+
+  .sheet-cycle:active {
+    transform: scale(0.97);
+  }
+
+  .sheet-cycle svg {
+    width: 16px;
+    height: 16px;
+    transition: transform 200ms var(--ease);
+  }
+
+  .sheet-panel[data-snap='full'] .sheet-cycle svg {
+    transform: rotate(180deg);
+  }
+
+  .site-shell[data-sheet] .sheet-body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .site-shell[data-sheet] .experience-intro {
+    padding: 0.25rem 1rem 0.5rem;
+  }
+
+  .site-shell[data-sheet] .criteria {
+    padding: 0 1rem 1rem;
+  }
+
+  .site-shell[data-sheet] .conversation-log {
+    max-height: none;
+    padding: 1rem;
+  }
+
+  .site-shell[data-sheet] .sheet-body .clarification-card {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow-y: auto;
+  }
+
+  .site-shell[data-sheet] .sheet-dock {
+    position: fixed;
+    z-index: 16;
+    inset: auto 0 0;
+    display: block;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+  }
+
+  .site-shell[data-sheet] .query-form {
+    padding: 0.5rem 1rem max(0.75rem, env(safe-area-inset-bottom));
+    border-top: 0;
+  }
+
+  .site-shell[data-sheet] .query-form > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* 16px, or iOS zooms into the field. */
+  .site-shell[data-sheet] .query-control textarea {
+    min-height: 0;
+    max-height: 120px;
+    padding: 0.625rem 6.25rem 0.625rem 0.875rem;
+    resize: none;
+    font-size: 16px;
+    line-height: 1.5rem;
+  }
+
+  .site-shell[data-sheet] .query-hint {
+    display: none;
+  }
+
+  .site-shell[data-sheet] .query-control button {
+    right: 0.375rem;
+    bottom: 0.375rem;
+    min-height: 44px;
+  }
+
+  /* The last card stays above the sheet at its lowest. */
+  .site-shell[data-sheet] .results-section {
+    padding-bottom: calc(var(--sheet-peek, 8rem) + 1.5rem);
+  }
+
+  /* The composer is always in reach; nothing to return to. */
+  .site-shell[data-sheet] .conversation-return {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -2955,6 +3839,31 @@
     --glow-x: 50% !important;
     --glow-y: 50% !important;
   }
+
+  /*
+   * The workspace keeps its fades, short, and drops every movement: entrances
+   * become a 160ms fade, presses stay still, the list still dims in place.
+   */
+  [data-view='workspace']
+    :is(.conversation-surface, .results-section, .conversation-turn, .property-card) {
+    animation-name: fade-in !important;
+    animation-duration: 160ms !important;
+    animation-delay: 0ms !important;
+  }
+
+  .property-list > :not(.property-list-heading, .situation-bar) {
+    transition-duration: 160ms !important;
+  }
+
+  [data-view='workspace'] :is(a, button, summary):active {
+    transform: none !important;
+  }
+
+  /* The menu only fades. */
+  .header-menu {
+    transform: none !important;
+    transition-duration: 150ms !important;
+  }
 }
 
 /* Touch screens get the full 44px target on every compact control. */
@@ -2964,8 +3873,14 @@
   .examples button,
   .qualification-chips button,
   .qualification-actions button,
+  .situation-interview [data-slot='button'],
+  .situation-interview-clear,
   [data-view='workspace'] .query-control button {
     min-height: 44px;
+  }
+
+  .situation-interview-back {
+    width: 44px;
   }
 
   .theme-toggle {
@@ -3005,66 +3920,107 @@
   margin-top: 3rem;
 }
 
-.qualitative-section > h3,
-.eligibility-section h3,
-.eligibility-section h4 {
-  margin: 0 0 1rem;
-  font-family: var(--font-hausy-serif), Georgia, serif;
-  font-size: 1.5rem;
-  font-weight: 400;
+/* The listings whose ads say nothing about a requirement: a real second
+   group, ranked after, so it keeps a title, quiet beside the verdicts. */
+.qualitative-section > h3 {
+  margin: 0 0 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.5rem;
 }
 
-.eligibility-section h4 {
-  font-size: 1.25rem;
-}
-
-/* The title and its "¿Qué significa?" share a row; the answer opens beneath
-   the question, so the title never moves. */
+/* The verdict, its count, and a small button that opens what it means; the
+   meaning floats under the row, so the title never moves. */
 .eligibility-section-title {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 1rem;
+  align-items: center;
+  gap: 0.25rem;
   margin-bottom: 1rem;
 }
 
 .eligibility-section-title :is(h3, h4) {
   margin: 0;
+  font-family: var(--font-hausy-serif), Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.75rem;
+}
+
+.section-count {
+  color: var(--muted-foreground);
+  font-family: var(--font-hausy-sans), Arial, sans-serif;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .section-meaning {
-  flex: 1 1 14rem;
-}
-
-.section-meaning summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-  border-radius: 4px;
-  color: var(--primary);
-  cursor: pointer;
-  font-size: 0.875rem;
-  list-style: none;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-}
-
-.section-meaning summary::-webkit-details-marker {
-  display: none;
-}
-
-.section-meaning summary:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.section-meaning p {
-  max-width: 60ch;
-  margin: 0.25rem 0 0;
+  position: relative;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: none;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.45;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    transform 140ms var(--motion-focus);
+}
+
+.section-meaning:active {
+  transform: scale(0.92);
+}
+
+.section-meaning svg {
+  width: 16px;
+  height: 16px;
+}
+
+.section-meaning:has(+ :popover-open) {
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .section-meaning:hover {
+    color: var(--foreground);
+  }
+}
+
+/* A 44px touch area around the 24px button. */
+@media (pointer: coarse) {
+  .section-meaning::before {
+    position: absolute;
+    inset: -10px;
+    content: '';
+  }
+}
+
+/* Without anchor positioning the popover keeps the browser's centered place. */
+.section-meaning-text {
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+@supports (position-area: bottom) {
+  .section-meaning-text {
+    inset: auto;
+    /* The end margin keeps the page gutter where the screen clamps it. */
+    margin: 0.25rem 1rem 0 0;
+    position-area: bottom span-right;
+  }
 }
 
 /* Badge text always names the state; color and the mark only reinforce it. */
@@ -3143,8 +4099,10 @@
   transform: rotate(180deg);
 }
 
-.refused-toggle:hover {
-  background: var(--secondary);
+@media (hover: hover) and (pointer: fine) {
+  .refused-toggle:hover {
+    background: var(--secondary);
+  }
 }
 
 .refused-toggle:focus-visible,
@@ -3274,6 +4232,59 @@
   font-size: 0.875rem;
 }
 
+/* After "Usar estos datos": the closed panel confirms what it kept. */
+.qualification-panel summary.qualification-saved {
+  grid-template-columns: auto 1fr;
+  column-gap: 0.75rem;
+  font-family: var(--font-hausy-sans), Arial, sans-serif;
+  font-size: 0.9375rem;
+}
+
+.qualification-saved > svg {
+  grid-row: span 3;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0.375rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.qualification-panel .qualification-saved-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--foreground);
+  font-family: var(--font-hausy-serif), Georgia, serif;
+  font-size: 1.25rem;
+}
+
+.qualification-panel .qualification-saved-title span {
+  color: var(--primary);
+  font-family: var(--font-hausy-sans), Arial, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.qualification-panel .qualification-saved-summary {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.qualification-panel .qualification-saved-summary::first-letter {
+  text-transform: uppercase;
+}
+
+.qualification-panel .qualification-saved-note {
+  margin-top: 0.25rem;
+  color: var(--primary);
+  font-size: 0.8125rem;
+}
+
 .qualification-panel fieldset {
   display: flex;
   flex-wrap: wrap;
@@ -3311,8 +4322,10 @@
   content: '+';
 }
 
-.qualification-panel fieldset label:hover {
-  background: var(--secondary);
+@media (hover: hover) and (pointer: fine) {
+  .qualification-panel fieldset label:hover {
+    background: var(--secondary);
+  }
 }
 
 .qualification-panel fieldset label:has(input:checked) {
@@ -3676,94 +4689,419 @@
   }
 }
 
-/* A listing an agency manages in Hausy takes an inquiry: it becomes the
-   card's primary action and Contactar steps back to an outline. */
-.property-card-actions .listing-inquiry {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0 1.25rem;
-  border: 1px solid var(--primary);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    transform 140ms ease;
-}
-
-.property-card-actions .listing-inquiry:active {
-  transform: scale(0.97);
-}
-
-.property-card-actions:has(.listing-inquiry) a.listing-contact {
-  background: transparent;
-  color: var(--primary);
-}
-
-.property-card-actions:has(.listing-inquiry) a.listing-contact:hover {
-  background: var(--accent);
-}
-
-/* The inquiry dialog reuses the editor's frame, sized for a short form. */
+/*
+ * The inquiry: a sheet from the right on a wide screen, a full-height sheet
+ * from the bottom on a phone. It slides in with the drawer curve in 360ms and
+ * out in 200ms; its parts stay put while the body scrolls.
+ */
 .inquiry-dialog {
   position: fixed;
-  inset: 0;
-  width: min(calc(100% - 2rem), 640px);
-  max-height: calc(100dvh - 2rem);
-  margin: auto;
+  inset: 0 0 0 auto;
+  display: none;
+  width: min(440px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-float);
+  transform: translateX(100%);
+  transition:
+    transform 200ms var(--ease),
+    display 200ms allow-discrete,
+    overlay 200ms allow-discrete;
 }
 
-.inquiry-dialog .agency-field {
-  align-content: start;
+.inquiry-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  transform: none;
+  transition-duration: 360ms;
+  transition-timing-function: var(--ease-drawer);
 }
 
-.inquiry-dialog .agency-editor-heading button {
-  min-height: 44px;
+@starting-style {
+  .inquiry-dialog[open] {
+    transform: translateX(100%);
+  }
+}
+
+.inquiry-dialog[open][data-closing] {
+  transform: translateX(100%);
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease);
 }
 
 .inquiry-dialog::backdrop {
-  background: color-mix(in srgb, var(--foreground) 34%, transparent);
-  backdrop-filter: blur(5px);
+  background: rgb(16 20 21 / 40%);
+  opacity: 0;
+  transition:
+    opacity 200ms ease,
+    display 200ms allow-discrete,
+    overlay 200ms allow-discrete;
+}
+
+.inquiry-dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: 360ms;
+}
+
+@starting-style {
+  .inquiry-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.inquiry-dialog[open][data-closing]::backdrop {
+  opacity: 0;
+  transition-duration: 200ms;
+}
+
+.inquiry-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1rem 1rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.inquiry-head h2 {
+  margin: 0;
+  font-family: var(--font-hausy-serif), Georgia, serif;
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.inquiry-head p {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.inquiry-head button {
+  flex: none;
+  margin-top: -0.25rem;
+}
+
+.inquiry-head svg {
+  width: 18px;
+  height: 18px;
+}
+
+.inquiry-form {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.inquiry-body {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  align-content: start;
+  gap: 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem 1.5rem;
+}
+
+.inquiry-field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.inquiry-field label {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+/* 16px fields: iOS does not zoom into them. */
+.inquiry-field :is(input, textarea) {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: 0.625rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 16px;
+  line-height: 1.5rem;
+}
+
+.inquiry-field textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.inquiry-field :is(input, textarea):focus-visible {
+  border-color: var(--text-secondary);
+  box-shadow: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.inquiry-contact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem 0.75rem;
+}
+
+.inquiry-contact p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.inquiry-contact p + p {
+  margin-top: -0.25rem;
 }
 
 .inquiry-preview {
   display: grid;
-  gap: 0.6rem;
-  padding: 1rem 1.25rem 1.1rem;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--secondary) 45%, var(--card));
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
 }
 
 .inquiry-preview h3 {
   margin: 0;
   color: var(--foreground);
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: 500;
+  line-height: 1.5rem;
 }
 
 .inquiry-preview p {
   margin: 0;
   color: var(--muted-foreground);
-  font-size: 0.86rem;
-  line-height: 1.5;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
 .inquiry-preview .inquiry-privacy {
   font-size: 0.8125rem;
 }
 
-.inquiry-sent {
-  margin: 1.5rem 0 0;
-  padding: 1rem 1.25rem;
-  border-radius: var(--radius-control);
-  background: var(--signal-evidence-surface);
+/* In the inquiry an outcome is a dot and a word, not a filled badge. */
+.inquiry-dialog .inquiry-preview li {
+  padding: 0.625rem 0 0;
+}
+
+.inquiry-dialog .inquiry-preview li > :first-child {
+  font-size: 0.875rem;
+}
+
+.inquiry-dialog .inquiry-preview li > :nth-child(2) {
+  font-size: 0.8125rem;
+}
+
+.inquiry-dialog .inquiry-preview [data-outcome] {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: 0.375rem;
+  padding: 0;
+  border-radius: 0;
+  background: none;
   color: var(--foreground);
-  line-height: 1.55;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.inquiry-dialog .inquiry-preview [data-outcome]::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--outcome-ink, var(--muted-foreground));
+  content: '';
+}
+
+.inquiry-error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.inquiry-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 0.875rem 1.5rem max(0.875rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+
+.inquiry-foot [data-slot='button'] {
+  min-height: 44px;
+  padding-inline: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+/* Sent: one block, never an inline run whose background breaks per line. */
+.inquiry-sent {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  outline: none;
+}
+
+.inquiry-sent > svg {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 0.25rem;
+  padding: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  color: var(--foreground);
+}
+
+.inquiry-sent h3 {
+  margin: 0;
+  font-family: var(--font-hausy-serif), Georgia, serif;
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.inquiry-sent p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-sent h4 {
+  width: 100%;
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.inquiry-sent ul {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* A sent card says so where its inquiry button was. */
+.listing-inquired {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.listing-inquired svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (pointer: coarse) {
+  .inquiry-head button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .inquiry-dialog {
+    inset: auto 0 0;
+    width: 100%;
+    height: calc(100dvh - 8px);
+    border-top: 1px solid var(--border);
+    border-left: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    transform: translateY(100%);
+  }
+
+  @starting-style {
+    .inquiry-dialog[open] {
+      transform: translateY(100%);
+    }
+  }
+
+  .inquiry-dialog[open][data-closing] {
+    transform: translateY(100%);
+  }
+
+  .inquiry-head {
+    padding: 1rem 0.5rem 0.875rem 1rem;
+  }
+
+  .inquiry-body {
+    padding: 1rem;
+  }
+
+  .inquiry-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inquiry-foot {
+    padding-inline: 1rem;
+  }
+
+  .inquiry-foot [data-slot='button'] {
+    flex: 1;
+  }
+}
+
+/* Reduced motion: the sheet only fades, in and out. */
+@media (prefers-reduced-motion: reduce) {
+  .inquiry-dialog,
+  .inquiry-dialog[open],
+  .inquiry-dialog[open][data-closing] {
+    transform: none;
+    transition-property: opacity, display, overlay;
+  }
+
+  .inquiry-dialog,
+  .inquiry-dialog[open][data-closing] {
+    opacity: 0;
+    transition-duration: 150ms !important;
+  }
+
+  .inquiry-dialog[open] {
+    opacity: 1;
+    transition-duration: 200ms !important;
+  }
+
+  .inquiry-dialog::backdrop {
+    transition-duration: 150ms !important;
+  }
+
+  @starting-style {
+    .inquiry-dialog[open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
 }
 
 @media (max-width: 640px) {
@@ -3779,10 +5117,5 @@
   .agency-inquiry-contact {
     display: flex;
     flex-wrap: wrap;
-  }
-
-  .property-card-actions .listing-inquiry {
-    flex: 1 1 auto;
-    justify-content: center;
   }
 }

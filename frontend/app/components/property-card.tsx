@@ -1,7 +1,7 @@
 'use client';
 
-import { ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { Check } from 'lucide-react';
+import { Fragment, useRef, useState } from 'react';
 
 import { recordContactIntent, stableListingID } from '@/lib/contact-intent';
 import type { EligibilityFact } from '@/lib/eligibility-facts';
@@ -13,8 +13,14 @@ import type {
   Listing,
   ListingAttribute,
   Qualification,
+  Requirement,
 } from '@/lib/types';
-import { attributeLabel, formatMoney } from '@/lib/listing-labels';
+import {
+  attributeLabel,
+  formatMoney,
+  requirementLabel,
+  unconfirmedLabels,
+} from '@/lib/listing-labels';
 import { cn } from '@/lib/utils';
 
 import { InquiryDialog } from './inquiry-dialog';
@@ -31,10 +37,15 @@ export interface Situation {
 
 interface PropertyCardProps {
   listing: Listing;
-  isRecommended?: boolean;
   className?: string;
   situation?: Situation;
+  // What the search requires, to name what this ad leaves unconfirmed.
+  requirements?: Requirement[];
 }
+
+// Listings this page sent an inquiry for: their cards say so until the page
+// is left. Nothing is stored beyond it.
+const inquiredThisVisit = new Set<string>();
 
 // The searcher-facing names of the eligibility states (CONTEXT.md, Eligibility).
 export const eligibilityLabel: Record<EligibilityState, string> = {
@@ -53,19 +64,19 @@ export const eligibilityMark: Record<EligibilityState, string> = {
 };
 
 // An unknown verdict says why: the ad publishes nothing, it asks for something
-// the searcher has not declared, or what it asks cannot be checked. Only the
-// first two are data that is missing.
+// the searcher has not declared, it refuses something else, or what it asks
+// cannot be checked.
 function unknownReason(
   eligibility: Eligibility,
   facts: EligibilityFact[] = [],
-): { text: string; missing: boolean } | null {
+): string | null {
   if (eligibility.state !== 'unknown') return null;
   const conditions = eligibility.conditions ?? [];
   if (conditions.length === 0) {
-    return { text: 'No publica requisitos', missing: true };
+    return 'No publica requisitos';
   }
   if (conditions.some((condition) => condition.reason === 'missing')) {
-    return { text: 'Publica requisitos · completá tus datos', missing: true };
+    return 'Publica requisitos · completá tus datos';
   }
   // A refusal that spares the searcher's guarantee names what it refuses
   // (specs/008); the catalog labels it, or the raw value stands in.
@@ -79,9 +90,9 @@ function unknownReason(
       (value) =>
         choices.find((c) => c.value === value)?.label.toLowerCase() ?? value,
     );
-    return { text: `No acepta ${refused.join(' ni ')}`, missing: false };
+    return `No acepta ${refused.join(' ni ')}`;
   }
-  return { text: 'Requisito no verificable', missing: false };
+  return 'Requisito no verificable';
 }
 
 // A conditional verdict names who decides (CONTEXT.md, Conditionally
@@ -98,6 +109,38 @@ function badgeLabel(eligibility: Eligibility) {
   return conditions.some((condition) => condition.reason === 'discretionary')
     ? 'Depende de tus ingresos y de la inmobiliaria'
     : 'Depende de tus ingresos';
+}
+
+// The city adds nothing to an address in a CABA search.
+const cityNames = new Set([
+  'caba',
+  'capital federal',
+  'ciudad de buenos aires',
+  'ciudad autonoma de buenos aires',
+  'buenos aires',
+]);
+
+// splitAddress reads the ad's address as the street and the place after it
+// ("Jorge Newbery al 1800, Las Cañitas, Palermo"), dropping only the city. A
+// period right after the house number also ends the street ("Bonpland 2348.
+// Entre Paraguay y Charcas"), unlike the one in "Av.". Without more than the
+// street, the barrio is the place.
+function splitAddress(address: string | undefined, barrio: string) {
+  const [street, ...rest] = (address ?? '')
+    .split(/,|(?<=\d)\.\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!street) return { street: `Departamento en ${barrio}`, place: null };
+  const place = rest.filter(
+    (part) =>
+      !cityNames.has(
+        part
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/\p{Diacritic}/gu, ''),
+      ),
+  );
+  return { street, place: place.length > 0 ? place.join(', ') : barrio };
 }
 
 // Pesos written as the catalog's bands are ("$3.000.000").
@@ -228,9 +271,9 @@ function reasonLines(
 
 export function PropertyCard({
   listing,
-  isRecommended = false,
   className,
   situation,
+  requirements = [],
 }: PropertyCardProps) {
   const {
     rank,
@@ -246,11 +289,13 @@ export function PropertyCard({
     rooms,
     bedrooms,
     bathrooms,
-    floor,
     matched = [],
     eligibility,
     managed,
+    qualitative_fit,
   } = listing;
+  const barrio = requirementLabel({ type: 'neighborhood', value: neighborhood });
+  const { street, place } = splitAddress(address, barrio);
   const conditions = (eligibility?.conditions ?? []).filter(
     (condition) => condition.rule.evidence,
   );
@@ -276,12 +321,16 @@ export function PropertyCard({
   }
 
   // Recording interest must never stand between the searcher and the agency, so
-  // "Contactar" stays a plain link to the publication: the browser navigates
-  // whatever the intent request does. A listing with no stable id gets the same
-  // link and no event at all — an untraceable count is worse than no count.
+  // the publication stays a plain link: the browser navigates whatever the
+  // intent request does. A listing with no stable id gets the same link and no
+  // event at all — an untraceable count is worse than no count.
   const listingID = stableListingID(listing);
   const [trackingFailed, setTrackingFailed] = useState(false);
   const [inquiryOpen, setInquiryOpen] = useState(false);
+  const [inquired, setInquired] = useState(
+    () => (listingID ? inquiredThisVisit.has(listingID) : false),
+  );
+  const actionsRef = useRef<HTMLDivElement>(null);
   // Someone a strict requirement rules out cannot send one (CONTEXT.md, Inquiry).
   const takesInquiries =
     managed && listingID && eligibility?.state !== 'ineligible';
@@ -316,54 +365,63 @@ export function PropertyCard({
       : null,
     total_area_m2 != null ? `${total_area_m2} m²` : null,
   ].filter((metric) => metric !== null);
-  const toConfirm = eligibility
+  // What is missing, in one line: the qualities the ad leaves unconfirmed and
+  // why an unknown verdict is unknown.
+  const reason = eligibility
     ? unknownReason(eligibility, situation?.facts)
     : null;
+  const toConfirm = [
+    ...(qualitative_fit === 'unconfirmed'
+      ? unconfirmedLabels(requirements, matched)
+      : []),
+    ...(reason ? [lowerFirst(reason)] : []),
+  ];
+  const confirmLine =
+    toConfirm.length > 0 ? `A confirmar: ${toConfirm.join(' · ')}` : null;
+  // An unknown verdict always has a reason, so its word and that line are one.
+  const verdictMergesConfirm = eligibility?.state === 'unknown' && confirmLine;
+  const reasons = eligibility ? reasonLines(eligibility, situation) : [];
+  // "Calificás" titles the card's section, so the card keeps only its dot,
+  // named for whoever reads the card alone, beside why it qualifies.
+  const qualifies = eligibility?.state === 'eligible';
+  const qualifiesDot = (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- An <img> cannot take the theme's green; a named SVG is the graphic.
+    <svg role="img" aria-label={eligibilityLabel.eligible} className="qualifies-dot" viewBox="0 0 6 6">
+      <circle cx="3" cy="3" r="3" />
+    </svg>
+  );
+  const publication = {
+    href: url,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    'data-contact-tracking': listingID ? 'ready' : 'unavailable',
+    onClick: () => {
+      void recordInterest();
+    },
+  };
 
   return (
     <article
-      className={cn(
-        'property-card',
-        isRecommended && 'property-card-featured',
-        className,
-      )}
-      data-glow
+      id={rank != null ? `propiedad-${rank}` : undefined}
+      className={cn('property-card', className)}
+      data-state={eligibility?.state}
     >
       <header className="property-card-header">
-        {eligibility ? (
-          <span className="eligibility-badge" data-state={eligibility.state}>
-            <span className="eligibility-mark" aria-hidden="true">
-              {eligibilityMark[eligibility.state]}
-            </span>
-            {badgeLabel(eligibility)}
-          </span>
-        ) : null}
-        {isRecommended ? (
-          <span className="listing-fit">Destacada por Hausy</span>
-        ) : null}
-        {rank != null ? <span className="listing-rank">#{rank}</span> : null}
-      </header>
-      {eligibility
-        ? reasonLines(eligibility, situation).map((line) => (
-            <p key={line} className="eligibility-reason">
-              {line}
-            </p>
-          ))
-        : null}
-
-      <div className="property-summary">
-        <div>
-          <h4>{address || `Departamento en ${neighborhood}`}</h4>
-          <p className="listing-place">
-            {neighborhood}
-            {floor ? <span> · Piso {floor}</span> : null}
-            <span className="listing-operation"> · {operation}</span>
-          </p>
+        <div className="listing-title">
+          {rank != null ? <span className="listing-rank">#{rank}</span> : null}
+          <h4>
+            {street}
+            {/* Ventana: the logo's square means "acá podés alquilar". */}
+            {eligibility?.state === 'eligible' ? (
+              <span className="ventana-mark" aria-hidden="true" />
+            ) : null}
+          </h4>
+          {place ? <p className="listing-place">{place}</p> : null}
         </div>
         <div className="listing-price">
           <p>
             {formatMoney(price.amount, price.currency)}
-            {isRental ? <span> / mes</span> : null}
+            {isRental ? <span> /mes</span> : null}
           </p>
           {hasExpenses ? (
             <span>
@@ -375,132 +433,105 @@ export function PropertyCard({
             </span>
           )}
         </div>
-      </div>
+      </header>
 
       {metrics.length > 0 ? (
-        <ul
-          className="property-metrics"
-          aria-label="Características principales"
-        >
-          {metrics.map((label) => (
-            <li key={label}>{label}</li>
-          ))}
-        </ul>
+        <p className="property-metrics">{metrics.join(' · ')}</p>
       ) : null}
 
+      {eligibility && !qualifies ? (
+        <p className="card-verdict">
+          <span className="verdict" data-state={eligibility.state}>
+            {verdictMergesConfirm ? confirmLine : badgeLabel(eligibility)}
+          </span>
+        </p>
+      ) : null}
+      {qualifies && reasons.length === 0 ? (
+        <p className="card-verdict">{qualifiesDot}</p>
+      ) : null}
+      {reasons.map((line, index) => (
+        <p key={line} className="eligibility-reason">
+          {qualifies && index === 0 ? qualifiesDot : null}
+          {line}
+        </p>
+      ))}
       {conditions.length > 0 ? (
-        <div className="card-block">
-          <h5>
-            {declaredByAgency
-              ? 'Lo que pide la inmobiliaria'
-              : 'Lo que pide el aviso'}
-          </h5>
-          <ul
-            className="eligibility-conditions"
-            aria-label="Condiciones del aviso"
-          >
-            {conditions.map((condition, index) => (
-              <li key={index}>
-                {declaredByAgency ? (
-                  condition.rule.evidence
+        <p className="card-asks">
+          {declaredByAgency ? 'La inmobiliaria pide: ' : 'El aviso pide: '}
+          {conditions.map((condition, index) => (
+            <Fragment key={index}>
+              {index > 0 ? ' · ' : null}
+              {declaredByAgency
+                ? condition.rule.evidence
+                : `«${condition.rule.evidence}»`}
+            </Fragment>
+          ))}
+        </p>
+      ) : null}
+
+      {qualities.length > 0 ? (
+        <ul className="card-evidence" aria-label="Coincide con lo que pediste">
+          {qualities.map(({ labels, attribute }) => {
+            const isStated = attribute.provenance === 'stated';
+            const quote = attribute.evidence ? (
+              <span className="card-quote">«{attribute.evidence}»</span>
+            ) : null;
+            return (
+              <li
+                key={labels.join()}
+                className={isStated ? 'is-published' : 'is-inferred'}
+              >
+                {labels.join(' · ')}
+                {isStated ? (
+                  quote && <>, {quote}</>
                 ) : (
-                  <q>{condition.rule.evidence}</q>
+                  <>
+                    ,{' '}
+                    <span className="card-inferred">
+                      {quote ? 'inferida de' : 'inferida'}
+                    </span>
+                    {quote && <> {quote}</>}
+                  </>
                 )}
               </li>
-            ))}
-          </ul>
-        </div>
+            );
+          })}
+        </ul>
       ) : null}
-
-      {qualities.length > 0 || toConfirm ? (
-        <div className="card-checks">
-          {qualities.length > 0 ? (
-            <section
-              className="property-evidence card-block"
-              aria-label="Coincide con lo que pediste"
-            >
-              <h5>Coincide con lo que pediste</h5>
-              <ul>
-                {qualities.map(({ labels, attribute }) => {
-                  const isStated = attribute.provenance === 'stated';
-                  return (
-                    <li
-                      key={labels.join()}
-                      className={isStated ? 'is-published' : 'is-inferred'}
-                    >
-                      <span>{labels.join(' · ')}</span>
-                      <small
-                        className="provenance-tag"
-                        data-provenance={isStated ? 'stated' : 'inferred'}
-                      >
-                        {isStated ? 'Publicado' : 'Inferido'}
-                      </small>
-                      {attribute.evidence ? <q>{attribute.evidence}</q> : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-          {toConfirm ? (
-            <section
-              className="card-block card-confirm"
-              aria-label="Qué confirmar"
-            >
-              <h5>Qué confirmar</h5>
-              <ul>
-                <li>
-                  <span>{toConfirm.text}</span>
-                  {toConfirm.missing ? (
-                    <small className="provenance-tag" data-provenance="missing">
-                      Falta
-                    </small>
-                  ) : null}
-                </li>
-              </ul>
-            </section>
-          ) : null}
-        </div>
+      {confirmLine && !verdictMergesConfirm ? (
+        <p className="card-confirm">{confirmLine}</p>
       ) : null}
 
       <footer className="property-card-footer">
-        <span>
-          Publicado en {sourceName}
-          {agency ? <span title={agency}> · {agency}</span> : null}
+        <span className="listing-source-name" title={agency}>
+          {[sourceName, agency].filter(Boolean).join(' · ')}
         </span>
-        <div className="property-card-actions">
+        <div ref={actionsRef} className="property-card-actions">
           {takesInquiries ? (
-            <button
-              type="button"
-              className="listing-contact listing-inquiry"
-              onClick={() => setInquiryOpen(true)}
-            >
-              Enviar consulta
-            </button>
-          ) : null}
-          <a
-            className="listing-contact"
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-contact-tracking={listingID ? 'ready' : 'unavailable'}
-            aria-label={`Contactar por esta publicación en ${sourceName}`}
-            onClick={() => {
-              void recordInterest();
-            }}
-          >
-            Contactar
-          </a>
-          <a
-            className="listing-source"
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Ver en ${sourceName}`}
-          >
-            Ver publicación
-            <ExternalLink aria-hidden="true" />
-          </a>
+            <>
+              <a className="listing-link" {...publication}>
+                Ver aviso
+              </a>
+              {inquired ? (
+                <span className="listing-inquired">
+                  <Check aria-hidden="true" />
+                  Consultada hoy
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="listing-inquiry"
+                  onClick={() => setInquiryOpen(true)}
+                >
+                  Consultar
+                </button>
+              )}
+            </>
+          ) : (
+            <a className="listing-contact" {...publication}>
+              Ver en {sourceName} <span aria-hidden="true">↗</span>
+            </a>
+          )}
         </div>
         <p
           className="listing-contact-note"
@@ -515,11 +546,23 @@ export function PropertyCard({
       {inquiryOpen && listingID ? (
         <InquiryDialog
           listingId={listingID}
-          title={address || `Departamento en ${neighborhood}`}
+          title={street}
           agency={agency}
           declared={situation?.declared ?? {}}
           searching={situation?.searching ?? []}
-          onClose={() => setInquiryOpen(false)}
+          onSent={() => {
+            inquiredThisVisit.add(listingID);
+            setInquired(true);
+          }}
+          onClose={() => {
+            setInquiryOpen(false);
+            // Back to the button that opened it, or, once sent, the ad.
+            const actions = actionsRef.current;
+            (
+              actions?.querySelector<HTMLElement>('.listing-inquiry') ??
+              actions?.querySelector<HTMLElement>('a')
+            )?.focus();
+          }}
         />
       ) : null}
     </article>

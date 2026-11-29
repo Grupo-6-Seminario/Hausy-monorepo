@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="es-AR" data-direction="base">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Landing · Hausy</title>
+<link rel="stylesheet" href="../shared/directions.css">
+<link rel="stylesheet" href="../../shared/picker.css">
+<style>
+/* Landing, four directions. Tokens come from directions.css; this file only lays out the screen
+   and branches where a direction truly differs (hero alignment, landing moment, signature). */
+
+#stage { padding-bottom: 96px; } /* room for the prototype picker */
+.wrap { --pad: var(--space-8); width: 100%; max-width: 1120px; margin-inline: auto; padding-inline: var(--pad); }
+
+/* ---------- Header ---------- */
+.top.wrap { max-width: none; --pad: var(--space-6); }
+.top { position: relative; display: flex; align-items: center; gap: var(--space-2); height: 64px; }
+.top .logo { margin-right: auto; }
+.nav { display: flex; align-items: center; gap: var(--space-1); }
+.nav a { padding: var(--space-2) var(--space-3); border-radius: 8px; font: var(--text-ui); color: var(--text-secondary); text-decoration: none; transition: color var(--dur-press) ease, background-color var(--dur-press) ease; }
+.nav .sep { width: 1px; height: 16px; margin: 0 var(--space-2); background: var(--line); }
+.icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); cursor: pointer; transition: color var(--dur-press) ease, background-color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.icon-btn:active { transform: scale(0.97); }
+.icon-btn svg, .btn svg, .sit-line svg, .crit svg { width: 16px; height: 16px; flex: none; }
+.icon-btn svg { width: 18px; height: 18px; }
+[data-theme-toggle][data-current='dark'] .i-moon, [data-theme-toggle][data-current='light'] .i-sun { display: none; }
+.menu-btn { display: none; }
+.menu { position: absolute; z-index: 60; top: 56px; right: calc(var(--pad) - 8px); min-width: 216px; padding: var(--space-2); background: light-dark(var(--surface), var(--surface-raised)); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px light-dark(rgb(31 42 46 / 9%), transparent); transform-origin: calc(100% - 22px) 0; opacity: 0; transform: scale(0.97); visibility: hidden; transition: opacity 160ms var(--ease), transform 160ms var(--ease), visibility 0s 160ms; }
+.menu[data-open] { opacity: 1; transform: none; visibility: visible; transition: opacity var(--dur-pop) var(--ease), transform var(--dur-pop) var(--ease), visibility 0s; }
+.menu a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); border-radius: 8px; color: var(--text); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover { color: var(--text); background: var(--surface-raised); }
+  .icon-btn:hover { color: var(--text); background: var(--surface-raised); }
+  .menu a:hover { background: var(--surface-raised); }
+}
+@media (pointer: coarse) { .icon-btn { width: 44px; height: 44px; } }
+
+/* ---------- Hero ---------- */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; padding-block: clamp(64px, 14vh, 128px) var(--space-16); }
+.hero-text { display: grid; gap: var(--space-4); }
+.hero h1 { font: var(--text-display); letter-spacing: -0.025em; text-wrap: balance; }
+.hero .sub { max-width: 36rem; font: 400 1.125rem/1.75rem var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+.search { position: relative; width: 100%; max-width: 640px; margin-top: var(--space-8); }
+:root[data-direction='base'] .hero { justify-items: center; text-align: center; }
+:root[data-direction='base'] .hero-text { justify-items: center; }
+
+.composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4) var(--space-3) var(--space-3) var(--space-5); background: var(--surface); border: 1px solid var(--line-strong); border-color: color-mix(in srgb, var(--line-strong) 45%, transparent); border-radius: var(--radius-panel); text-align: left; transition: border-color var(--dur-press) ease; }
+.composer:focus-within { border-color: var(--text); }
+.composer textarea { display: block; width: 100%; min-height: 32px; max-height: 160px; padding: var(--space-1) var(--space-2) 0 0; border: 0; background: transparent; resize: none; outline: none; font: 400 1.0625rem/1.625rem var(--font-sans); color: var(--text); }
+.composer textarea:focus-visible { box-shadow: none; }
+.composer textarea::placeholder { color: var(--text-muted); }
+.composer-row { display: flex; align-items: center; gap: var(--space-3); }
+.composer-row .btn-primary { margin-left: auto; }
+/* Examples exist only while the composer has focus and the input is empty. */
+.examples { flex: 1; min-width: 0; display: flex; gap: var(--space-2); margin-block: -6px; padding-block: 6px; overflow-x: auto; scrollbar-width: none; opacity: 0; transform: translateY(4px); visibility: hidden; transition: opacity 160ms var(--ease), transform 160ms var(--ease), visibility 0s 160ms; }
+.examples::-webkit-scrollbar { display: none; }
+@media (max-width: 640px) { .examples { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); } }
+.composer:focus-within:has(textarea:placeholder-shown) .examples { opacity: 1; transform: none; visibility: visible; transition: opacity var(--dur-pop) var(--ease), transform var(--dur-pop) var(--ease), visibility 0s; }
+.example { position: relative; flex: none; height: 32px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: var(--text-caption); cursor: pointer; transition: color var(--dur-press) ease, border-color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.example::after { content: ''; position: absolute; inset: -6px 0; }
+.example:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .example:hover { color: var(--text); border-color: var(--line-strong); } }
+
+/* ---------- Situation line, summary, interview ---------- */
+.sit { position: relative; margin-top: var(--space-3); text-align: left; }
+:root[data-direction='base'] .sit { display: flex; justify-content: center; }
+.sit-line { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; margin-left: calc(var(--space-2) * -1); padding: 0 var(--space-2); border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font: var(--text-ui); cursor: pointer; transition: color var(--dur-press) ease, background-color var(--dur-press) ease; }
+.sit-line .opt { color: var(--text-muted); }
+.sit-line svg { color: var(--text-muted); }
+@media (hover: hover) and (pointer: fine) { .sit-line:hover { color: var(--text); background: var(--surface-raised); } }
+@media (pointer: coarse) { .sit-line { min-height: 44px; } }
+.sit-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; font: var(--text-ui); color: var(--text-secondary); }
+.sit-summary .val { color: var(--text); }
+.linkish { position: relative; padding: 0; border: 0; background: none; font: inherit; color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+.linkish::after { content: ''; position: absolute; inset: -10px -6px; }
+.linkish.quiet { color: var(--text-muted); }
+@media (hover: hover) and (pointer: fine) { .linkish:hover { text-decoration-color: currentColor; } }
+
+.iv { position: absolute; z-index: 30; top: calc(100% + var(--space-2)); left: 0; width: min(500px, calc(100vw - 32px)); padding: var(--space-5); background: light-dark(var(--surface), var(--surface-raised)); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: 0 12px 32px light-dark(rgb(31 42 46 / 9%), transparent); color: var(--text); text-align: left;
+  transform-origin: var(--origin, 24px 0); opacity: 0; transform: scale(0.97); visibility: hidden;
+  transition: opacity 160ms var(--ease), transform 160ms var(--ease), visibility 0s 160ms; }
+.iv[data-open] { opacity: 1; transform: none; visibility: visible; transition: opacity var(--dur-pop) var(--ease), transform var(--dur-pop) var(--ease), visibility 0s; }
+:root[data-direction='base'] .iv { right: 0; margin-inline: auto; }
+.iv-grip, .iv-tab { display: none; }
+.iv-bar { display: flex; align-items: center; gap: var(--space-2); margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) var(--space-4); }
+.iv-prog { margin-right: auto; font: var(--text-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.iv-back[disabled] { visibility: hidden; }
+.iv-body h2 { font: var(--text-title); outline: none; }
+.iv-body .note { margin-top: var(--space-1); font: var(--text-caption); color: var(--text-muted); }
+.iv-opts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.iv-opts .choice svg { width: 14px; height: 14px; margin-right: -4px; }
+.btn[aria-disabled='true'] { opacity: 0.4; pointer-events: none; }
+.scrim { display: none; }
+
+/* ---------- Así funciona ---------- */
+.how { padding-block: var(--space-8) var(--space-20); }
+.how h2, .moment h2 { font: var(--text-page); letter-spacing: -0.01em; text-wrap: balance; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); margin: var(--space-10) 0 0; padding: 0; list-style: none; }
+.steps li { display: grid; align-content: start; gap: var(--space-2); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+.steps h3 { font: var(--text-title); }
+.steps p { font: var(--text-ui); color: var(--text-secondary); text-wrap: pretty; }
+:root[data-direction='clasificados'] .steps li { border-top-color: var(--text); }
+
+/* ---------- Landing moment (shared frame) ---------- */
+.moment { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-16); align-items: center; padding-block: var(--space-8) var(--space-20); }
+.moment-text { display: grid; gap: var(--space-3); align-content: start; }
+.moment-text p { font: var(--text-body); color: var(--text-secondary); max-width: 26rem; text-wrap: pretty; }
+.moment-text .meta { order: -1; }
+
+/* Silencio: the evidence quote, set as the one thing on the page worth looking at */
+.quote { display: grid; gap: var(--space-6); margin: 0; padding: var(--space-10); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.quote .where { font: var(--text-caption); color: var(--text-muted); }
+.quote blockquote { margin: 0; font: 400 clamp(2.25rem, 4.4vw, 3.5rem)/1.08 var(--font-serif); letter-spacing: -0.02em; text-indent: -0.4em; text-wrap: balance; }
+.quote .gm { color: var(--text-muted); }
+.quote .evidence { font: var(--text-ui); color: var(--text-secondary); }
+.quote .evidence q { quotes: '«' '»'; color: var(--text); }
+.quote figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-top: var(--space-5); border-top: 1px solid var(--line); font: var(--text-ui); }
+.quote figcaption .muted { margin-left: auto; font: var(--text-caption); color: var(--text-muted); }
+
+/* Clasificados: the Sunday page, struck through in pencil */
+.cls { border-top: 2px solid var(--text); }
+.cls-head { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.cls-cols { columns: 3; column-gap: var(--space-6); column-rule: 1px solid var(--line); }
+.ad { break-inside: avoid; padding: var(--space-3) 0; border-bottom: 1px solid var(--line); font: 400 0.9375rem/1.375rem var(--font-serif); color: var(--text); }
+.ad b { font-weight: 500; }
+.ad .p { font: var(--text-meta); color: var(--text-secondary); white-space: nowrap; }
+.ad.x { color: var(--text-muted); text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: var(--text-secondary); }
+.ad.x .p { color: inherit; }
+.ringed { position: relative; white-space: nowrap; }
+.ring { position: absolute; left: -9px; top: -7px; width: calc(100% + 20px); height: calc(100% + 14px); overflow: visible; pointer-events: none; transform: rotate(-1.5deg); }
+.ring path { fill: none; stroke: var(--pencil); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 101; stroke-dashoffset: 101; }
+.ring.drawn path { stroke-dashoffset: 0; transition: stroke-dashoffset 600ms var(--ease); }
+
+/* Carpeta: the folder that holds your declared situation */
+.folder { position: relative; width: 100%; max-width: 460px; height: 352px; margin-left: auto; }
+.folder-tab { position: absolute; z-index: 2; top: 0; left: 0; display: flex; align-items: center; height: 37px; padding: 0 var(--space-5); background: var(--manila); border: 1px solid var(--manila-line); border-bottom: 0; border-radius: 12px 12px 0 0; color: var(--on-manila); font: 500 0.875rem/1 var(--font-sans); }
+.folder-back { position: absolute; inset: 36px 0 0; background: var(--manila); border: 1px solid var(--manila-line); border-radius: 0 12px 12px 12px; }
+.sheet { position: absolute; left: 28px; right: 28px; top: 64px; bottom: 28px; padding: var(--space-5) var(--space-6); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.sheet.under { transform: rotate(-2.2deg) translate(-4px, -6px); background: var(--surface-raised); }
+.sheet dl { display: grid; margin: 0; }
+.sheet dl div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+.sheet dl div:first-child { padding-top: 0; }
+.sheet dt { font: var(--text-caption); color: var(--text-muted); padding-top: 2px; }
+.sheet dd { margin: 0; font: var(--text-body); }
+.folder-front { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 31%; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-1); padding: var(--space-4) var(--space-6) var(--space-5); background: color-mix(in srgb, var(--manila) 94%, var(--on-manila)); border: 1px solid var(--manila-line); border-radius: 6px 6px 12px 12px; color: var(--on-manila); }
+.folder-front .line { font: var(--text-title); }
+.folder-front .meta { color: color-mix(in srgb, var(--on-manila) 72%, transparent); }
+/* The folder tab is Carpeta's signature: the interview fills the folder, the summary is its label. */
+:root[data-direction='carpeta'] .iv { top: calc(100% + 36px); background: var(--manila); border-color: var(--manila-line); border-top-left-radius: 0; color: var(--on-manila); }
+:root[data-direction='carpeta'] .iv-tab { position: absolute; bottom: 100%; left: -1px; display: flex; align-items: center; height: 29px; padding: 0 var(--space-4); background: var(--manila); border: 1px solid var(--manila-line); border-bottom: 0; border-radius: 10px 10px 0 0; font: 500 0.8125rem/1 var(--font-sans); }
+:root[data-direction='carpeta'] .iv .choice { border-color: color-mix(in srgb, var(--on-manila) 38%, transparent); }
+:root[data-direction='carpeta'] .iv .choice[aria-pressed='true'] { border-color: var(--on-manila); }
+:root[data-direction='carpeta'] .iv-prog, :root[data-direction='carpeta'] .iv-body .note { color: color-mix(in srgb, var(--on-manila) 72%, transparent); }
+:root[data-direction='carpeta'] .iv .btn-ghost, :root[data-direction='carpeta'] .iv .icon-btn { color: var(--on-manila); }
+:root[data-direction='carpeta'] .sit-summary { position: relative; display: inline-flex; margin-top: 21px; padding: var(--space-2) var(--space-4); background: var(--manila); border: 1px solid var(--manila-line); border-radius: 0 10px 10px 10px; color: var(--on-manila); }
+:root[data-direction='carpeta'] .sit-summary::before { content: 'Tu situación'; position: absolute; bottom: 100%; left: -1px; height: 21px; padding: 0 var(--space-3); background: var(--manila); border: 1px solid var(--manila-line); border-bottom: 0; border-radius: 8px 8px 0 0; font: 500 0.75rem/21px var(--font-sans); }
+:root[data-direction='carpeta'] .sit-summary .val, :root[data-direction='carpeta'] .sit-summary .linkish { color: var(--on-manila); }
+:root[data-direction='carpeta'] .sit-summary .linkish { text-decoration-color: color-mix(in srgb, var(--on-manila) 40%, transparent); }
+
+/* Ventana: split hero, the facade is the bright element */
+:root[data-direction='ventana'] .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); align-items: center; }
+.facade-fig { display: grid; gap: var(--space-3); margin: 0; }
+.facade { display: block; width: 100%; height: auto; }
+.facade-fig figcaption { font: var(--text-caption); color: var(--text-muted); }
+.f-wall-a { fill: light-dark(#eee5d5, #252c2e); }
+.f-wall-b { fill: light-dark(#e6dac5, #2a3234); }
+.f-wall-c { fill: light-dark(#f2ece1, #21282a); }
+.f-trim { fill: light-dark(#d9cbb2, #343c3f); }
+.f-roof { fill: light-dark(#7d8587, #3b4447); }
+.f-glass { fill: light-dark(#cdd1cf, #161c1e); }
+.f-lit { fill: var(--accent); animation: f-on 560ms var(--ease) both; }
+.f-mull { stroke: light-dark(#efe7d8, #273032); stroke-width: 2; fill: none; }
+.f-rail { stroke: var(--line-strong); stroke-width: 1.25; fill: none; }
+.f-ground { stroke: var(--line-strong); stroke-width: 1; }
+.f-door { fill: light-dark(#a99f90, #1b2123); }
+@keyframes f-on { from { opacity: 0; } }
+
+/* ---------- Footer ---------- */
+.foot { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-8); padding-block: var(--space-8); }
+.foot::before { content: ''; position: absolute; top: 0; left: var(--pad); right: var(--pad); border-top: 1px solid var(--line); }
+.foot-brand { display: flex; align-items: baseline; gap: var(--space-3); font: var(--text-ui); color: var(--text-secondary); }
+.foot-brand .logo { font-size: 1.25rem; }
+.foot nav { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
+.foot nav a { font: var(--text-ui); color: var(--text-secondary); text-decoration: none; }
+.foot .meta { flex-basis: 100%; }
+@media (hover: hover) and (pointer: fine) { .foot nav a:hover { color: var(--text); } }
+
+/* ---------- Workspace stub (target of the Split transition) ---------- */
+.view { position: relative; }
+.ws { display: grid; grid-template-columns: 384px minmax(0, 1fr); min-height: calc(100svh - 64px); border-top: 1px solid var(--line); }
+.ws-side { position: sticky; top: 0; height: calc(100svh - 64px); display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6) var(--space-6); border-right: 1px solid var(--line); overflow-y: auto; }
+.ws-back { align-self: flex-start; margin-left: calc(var(--space-3) * -1); }
+.criteria { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.crit { display: inline-flex; align-items: center; gap: var(--space-1); height: 32px; padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: transparent; font: var(--text-ui); cursor: pointer; transition: border-color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.crit svg { width: 14px; height: 14px; color: var(--text-muted); }
+.crit:active { transform: scale(0.97); }
+@media (pointer: coarse) { .crit { height: 44px; } }
+.bubble { align-self: flex-end; max-width: 88%; padding: var(--space-3) var(--space-4); background: var(--surface-raised); border-radius: 16px 16px 4px 16px; font: var(--text-ui); overflow-wrap: anywhere; }
+.ws-sit { font: var(--text-caption); color: var(--text-muted); }
+.ws-composer { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: auto; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--surface); border: 1px solid color-mix(in srgb, var(--line-strong) 45%, transparent); border-radius: var(--radius-control); transition: border-color var(--dur-press) ease; }
+.ws-composer:focus-within { border-color: var(--text); }
+.ws-composer textarea { flex: 1; min-width: 0; min-height: 36px; padding: var(--space-2) 0 0; border: 0; background: transparent; resize: none; outline: none; line-height: 1.5rem; }
+.ws-composer textarea:focus-visible { box-shadow: none; }
+.ws-composer textarea::placeholder { color: var(--text-muted); }
+.ws-results { padding: var(--space-6) var(--space-8) var(--space-10); }
+.ws-step { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; font: var(--text-ui); color: var(--text-secondary); }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-strong); border-top-color: var(--text); animation: spin 800ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sk-list { display: grid; gap: var(--list-gap); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.sk { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.sk-photo { aspect-ratio: var(--photo-ratio); border-radius: calc(var(--radius-card) - 8px); background: var(--surface-raised); }
+.sk-lines { display: grid; align-content: start; gap: var(--space-3); padding-top: var(--space-1); }
+.sk-lines i { display: block; height: 12px; border-radius: 4px; background: var(--surface-raised); }
+.sk-lines i:first-child { height: 20px; }
+:root[data-direction='clasificados'] .sk { grid-template-columns: 112px minmax(0, 1fr); padding: var(--space-5) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+:root[data-direction='clasificados'] .sk-photo { border-radius: 4px; }
+:root[data-direction='ventana'] .sk-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root[data-direction='ventana'] .sk { grid-template-columns: 1fr; padding: var(--space-3) var(--space-3) var(--space-5); }
+:root[data-direction='ventana'] .sk-lines { padding-inline: var(--space-2); }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 860px) {
+  .moment { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+  .folder { margin-inline: 0; }
+  :root[data-direction='ventana'] .hero { grid-template-columns: minmax(0, 1fr); gap: var(--space-10); }
+  .facade-fig { max-width: 520px; }
+  .ws { grid-template-columns: minmax(0, 1fr); }
+  .ws-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .ws-composer { margin-top: var(--space-2); }
+}
+@media (max-width: 760px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-6); }
+  .cls-cols { columns: 1; }
+  .ad.extra { display: none; }
+}
+@media (max-width: 640px) {
+  .wrap { --pad: var(--space-4); }
+  .nav { display: none; }
+  .menu-btn { display: inline-grid; }
+  .hero { padding-block: var(--space-12); }
+  .search { margin-top: var(--space-6); }
+  .composer { padding-left: var(--space-4); }
+  .how { padding-block: var(--space-12) var(--space-16); }
+  .moment { padding-bottom: var(--space-16); }
+  .quote { padding: var(--space-6); gap: var(--space-5); }
+  .quote figcaption .muted { margin-left: 0; flex-basis: 100%; }
+  .sheet { left: 16px; right: 16px; padding: var(--space-4); }
+  .sheet dl div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .folder { height: 420px; }
+  .folder-front { height: 28%; padding-inline: var(--space-4); }
+  .ws-side, .ws-results { padding-inline: var(--space-4); }
+  :root[data-direction='ventana'] .sk-list { grid-template-columns: minmax(0, 1fr); }
+  .sk { grid-template-columns: 112px minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4); }
+
+  /* The interview becomes a bottom sheet */
+  .scrim { display: block; position: fixed; inset: 0; z-index: 40; background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity var(--dur-pop) var(--ease-drawer), visibility 0s var(--dur-pop); }
+  .scrim[data-open] { opacity: 1; visibility: visible; transition: opacity 360ms var(--ease-drawer), visibility 0s; }
+  .iv, :root[data-direction] .iv { position: fixed; z-index: 50; top: auto; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 0 var(--space-4) calc(var(--space-16) + env(safe-area-inset-bottom)); border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; box-shadow: var(--shadow-float);
+    opacity: 1; transform: translateY(100%); transition: transform var(--dur-pop) var(--ease-drawer), visibility 0s var(--dur-pop); }
+  .iv[data-open], :root[data-direction] .iv[data-open] { transform: none; transition: transform 360ms var(--ease-drawer), visibility 0s; }
+  :root[data-direction='carpeta'] .iv { border-top-left-radius: 0; }
+  :root[data-direction='carpeta'] .iv-tab { left: 0; }
+  .iv-grip { display: grid; place-items: center; height: 24px; margin-inline: calc(var(--space-4) * -1); touch-action: none; cursor: grab; }
+  .iv-grip i { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+  .iv-bar { margin: 0 calc(var(--space-2) * -1) var(--space-4); touch-action: none; }
+  .iv-opts .choice { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iv, .iv[data-open], .menu, .menu[data-open], .examples { transform: none !important; }
+  .iv, :root[data-direction] .iv { opacity: 0; transition: opacity 150ms ease, visibility 0s 150ms; }
+  .iv[data-open], :root[data-direction] .iv[data-open] { opacity: 1; transition: opacity 150ms ease, visibility 0s; }
+  .ring path { stroke-dashoffset: 0; opacity: 0; }
+  .ring.drawn path { opacity: 1; transition: opacity 300ms ease; }
+  .spin { animation-duration: 2.4s; }
+  .example:active, .crit:active, .icon-btn:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../../shared/data.js"></script>
+<script src="../../shared/picker.js"></script>
+<script>
+(() => {
+  const KEY = 'hausy.situation.v1';
+  const DAY = 864e5;
+  const PLACEHOLDER = '2 ambientes en Palermo, luminoso, hasta $850.000';
+  const EXAMPLES = ['2 amb en Palermo, con luz', 'Home office y Subte D', 'Con mascota en Congreso'];
+  const PASOS = ['Entendí: 2 amb · Palermo · luz', '34 avisos', '5 no aceptan tu situación', 'Ordenando'];
+  const STEPS = [
+    { key: 'guarantee', q: '¿Qué garantía tenés?', opts: ['Propietaria', 'Seguro de caución', 'Recibos de un garante', 'No tengo'] },
+    { key: 'proof', q: '¿Podés comprobar ingresos?', opts: ['Sí', 'No'] },
+    { key: 'income', q: '¿Cuánto ganás por mes?', opts: ['Hasta $1M', '$1M a $2M', '$2M a $3M', 'Más de $3M', 'Prefiero no decir'] },
+    { key: 'pets', q: '¿Tenés mascotas?', opts: ['No', 'Perro', 'Gato', 'Otra'] },
+  ];
+  const SHORT = {
+    guarantee: { 'Propietaria': 'Garantía propietaria', 'Seguro de caución': 'Caución', 'Recibos de un garante': 'Recibos de un garante', 'No tengo': 'Sin garantía' },
+    proof: { 'Sí': 'ingresos comprobables', 'No': 'ingresos sin comprobar' },
+    pets: { 'No': 'sin mascotas', 'Perro': 'perro', 'Gato': 'gato', 'Otra': 'otra mascota' },
+  };
+  const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>').replace('<svg', '<svg class="i-sun"'),
+    moon: I('<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>').replace('<svg', '<svg class="i-moon"'),
+    menu: I('<path d="M4 8h16M4 16h16"/>'),
+    plus: I('<path d="M12 5v14M5 12h14"/>'),
+    back: I('<path d="m15 18-6-6 6-6"/>'),
+    left: I('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
+    x: I('<path d="M18 6 6 18M6 6l12 12"/>'),
+    check: I('<path d="M20 6 9 17l-5-5"/>'),
+  };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sheetMode = () => matchMedia('(max-width: 640px)').matches;
+
+  /* ---------- Persistence: { data, savedAt, skippedAt, version: 1 } ---------- */
+  function load() {
+    try {
+      const r = JSON.parse(localStorage.getItem(KEY));
+      if (!r || r.version !== 1) return {};
+      const now = Date.now();
+      const rec = {};
+      if (r.data && r.savedAt && now - r.savedAt < 90 * DAY) { rec.data = r.data; rec.savedAt = r.savedAt; }
+      if (r.skippedAt && now - r.skippedAt < 30 * DAY) rec.skippedAt = r.skippedAt;
+      if (!rec.data && !rec.skippedAt) localStorage.removeItem(KEY);
+      return rec;
+    } catch { return {}; }
+  }
+  function persist(rec) {
+    try { localStorage.setItem(KEY, JSON.stringify({ data: rec.data || null, savedAt: rec.savedAt || null, skippedAt: rec.skippedAt || null, version: 1 })); } catch {}
+  }
+  function forget() { try { localStorage.removeItem(KEY); } catch {} }
+
+  function summary(d) {
+    const parts = [SHORT.guarantee[d.guarantee], SHORT.proof[d.proof], SHORT.pets[d.pets], d.income && d.income !== 'Prefiero no decir' ? d.income : null].filter(Boolean);
+    const s = parts.join(' · ');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  /* ---------- Markup ---------- */
+  const header = () => `
+    <div class="wrap top">
+      <a class="logo" href="#" aria-label="Hausy, inicio">hausy</a>
+      <nav class="nav" aria-label="Principal">
+        <a href="#como">Cómo funciona</a><span class="sep" aria-hidden="true"></span>
+        <a href="#">Soy inmobiliaria</a><a href="#">Ingresar</a>
+      </nav>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="Cambiar tema">${ICON.sun}${ICON.moon}</button>
+      <button class="icon-btn menu-btn" type="button" data-menu-btn aria-expanded="false" aria-controls="menu" aria-label="Menú">${ICON.menu}</button>
+      <div class="menu" id="menu" data-menu>
+        <a href="#como">Cómo funciona</a><a href="#">Soy inmobiliaria</a><a href="#">Ingresar</a>
+      </div>
+    </div>`;
+
+  const sitSlot = (rec) => rec.data
+    ? `<p class="sit-summary"><span class="val">${esc(summary(rec.data))}</span><button class="linkish" type="button" data-sit-edit>Editar</button><button class="linkish quiet" type="button" data-sit-clear>Borrar mis datos</button></p>`
+    : `<button class="sit-line" type="button" data-sit-open aria-expanded="false" aria-controls="iv">${ICON.plus}<span>Sumá tu garantía e ingresos <span class="opt">· opcional</span></span></button>`;
+
+  const search = (rec, q = '') => `
+    <div class="search">
+      <form class="composer" data-composer>
+        <label class="sr-only" for="q">Qué buscás</label>
+        <textarea id="q" rows="1" placeholder="${PLACEHOLDER}" enterkeyhint="search" autocomplete="off">${esc(q)}</textarea>
+        <div class="composer-row">
+          <div class="examples" role="group" aria-label="Ejemplos">${EXAMPLES.map((e) => `<button class="example" type="button" data-example>${e}</button>`).join('')}</div>
+          <button class="btn btn-primary btn-lg" type="submit">Buscar</button>
+        </div>
+      </form>
+      <div class="sit">
+        <div data-sit-slot>${sitSlot(rec)}</div>
+        <section class="iv" id="iv" data-iv role="dialog" aria-label="Tu situación"></section>
+      </div>
+    </div>`;
+
+  const heroText = (rec, q) => `
+    <div class="hero-text">
+      <h1>Encontrá dónde podés alquilar</h1>
+      <p class="sub">Alquileres en CABA, primero los que aceptan tu garantía</p>
+    </div>
+    ${search(rec, q)}`;
+
+  const how = () => `
+    <section class="wrap how" id="como" aria-labelledby="como-h">
+      <h2 id="como-h">Así funciona</h2>
+      <ol class="steps">
+        <li><h3>Contás qué buscás</h3><p>Barrio, ambientes, presupuesto y lo que te importa, con tus palabras</p></li>
+        <li><h3>Declarás tu situación</h3><p>Garantía e ingresos por rangos, si querés, y los cambiás cuando quieras</p></li>
+        <li><h3>Comparás solo lo viable</h3><p>Cada dato dice de dónde sale y qué conviene confirmar antes de visitar</p></li>
+      </ol>
+    </section>`;
+
+  /* Facade: three porteño buildings, French balconies, 13 windows, 3 lit */
+  function facade() {
+    const win = (x, y, w, h, lit, i) => {
+      const arch = `M${x} ${y + h}V${y + 10}Q${x + w / 2} ${y - 6} ${x + w} ${y + 10}V${y + h}Z`;
+      return `<path class="f-glass" d="${arch}"/>${lit ? `<path class="f-lit" style="animation-delay:${280 + i * 140}ms" d="${arch}"/>` : ''}
+        <path class="f-mull" d="M${x + w / 2} ${y + 2}V${y + h}M${x} ${y + 20}H${x + w}"/>`;
+    };
+    const rail = (x, y, w) => {
+      let bars = '';
+      for (let bx = x + 4; bx < x + w - 1; bx += 5) bars += `M${bx} ${y}V${y + 16}`;
+      return `<path class="f-rail" d="M${x} ${y}H${x + w}M${x} ${y + 16}H${x + w}${bars}"/>`;
+    };
+    const tall = (x, y, w, h, lit, i) => win(x, y, w, h, lit, i) + rail(x - 5, y + h - 18, w + 10);
+    let lit = 0;
+    const L = () => lit++;
+    return `<svg class="facade" viewBox="0 0 520 440" role="img" aria-labelledby="facade-t">
+      <title id="facade-t">Tres edificios porteños con balcones franceses; tres ventanas encendidas</title>
+      <!-- A -->
+      <rect class="f-wall-a" x="20" y="158" width="170" height="262"/>
+      <rect class="f-trim" x="14" y="150" width="182" height="10"/>
+      <rect class="f-trim" x="20" y="322" width="170" height="6"/>
+      ${tall(48, 176, 36, 56, false)}${tall(126, 176, 36, 56, true, L())}
+      ${tall(48, 258, 36, 56, false)}${tall(126, 258, 36, 56, false)}
+      <path class="f-door" d="M86 420V368Q105 352 124 368V420Z"/>
+      <!-- B -->
+      <path class="f-roof" d="M186 112L208 62H352L374 112Z"/>
+      ${win(266, 72, 28, 30, false)}
+      <rect class="f-wall-b" x="190" y="112" width="180" height="308"/>
+      <rect class="f-trim" x="184" y="106" width="192" height="10"/>
+      <rect class="f-trim" x="190" y="336" width="180" height="6"/>
+      ${tall(224, 124, 40, 52, false)}${tall(296, 124, 40, 52, false)}
+      ${tall(224, 198, 40, 52, true, L())}${tall(296, 198, 40, 52, false)}
+      ${tall(224, 272, 40, 52, false)}${tall(296, 272, 40, 52, false)}
+      <path class="f-door" d="M258 420V364Q280 346 302 364V420Z"/>
+      <!-- C -->
+      <rect class="f-wall-c" x="370" y="246" width="134" height="174"/>
+      <rect class="f-trim" x="364" y="238" width="146" height="10"/>
+      ${tall(392, 270, 32, 52, false)}${tall(450, 270, 32, 52, true, L())}
+      <rect class="f-glass" x="386" y="362" width="104" height="58"/>
+      <path class="f-mull" d="M438 362V420"/>
+      <path class="f-ground" d="M0 420.5H520"/>
+    </svg>`;
+  }
+
+  function folderData(rec) {
+    const d = rec.data;
+    if (!d) return { rows: [['Garantía', 'Seguro de caución'], ['Ingresos', '$2M a $3M, comprobables'], ['Mascotas', 'Perro']], mine: false };
+    const proof = d.proof === 'Sí' ? 'comprobables' : d.proof === 'No' ? 'sin comprobar' : '';
+    const band = d.income === 'Prefiero no decir' ? '' : d.income || '';
+    const income = [band, proof].filter(Boolean).join(', ') || 'Sin declarar';
+    return { rows: [['Garantía', d.guarantee || 'Sin declarar'], ['Ingresos', income.charAt(0).toUpperCase() + income.slice(1)], ['Mascotas', d.pets ? (d.pets === 'No' ? 'Ninguna' : d.pets) : 'Sin declarar']], mine: true };
+  }
+  const folder = (rec) => {
+    const f = folderData(rec);
+    return `<figure class="folder" aria-label="Carpeta con tu situación" data-folder>
+      <span class="folder-tab">Tu situación</span>
+      <div class="folder-back"></div>
+      <div class="sheet under" aria-hidden="true"></div>
+      <div class="sheet"><dl>${f.rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>
+      <figcaption class="folder-front">
+        <span class="line">De 212 avisos a los 3 que te aceptan</span>
+        <span class="meta">${f.mine ? 'Tus datos, guardados en este dispositivo · avisos de ejemplo' : 'Ejemplo'}</span>
+      </figcaption>
+    </figure>`;
+  };
+
+  const ADS = [
+    { x: true, html: '<b>Palermo</b> 2 amb. luminoso c/balcón, 45 m². <span class="p">$ 780.000 + exp.</span> Sólo garantía propietaria CABA.' },
+    { x: false, html: '<b>Palermo Hollywood</b> Bonpland al 2300. 2 amb. luminoso, 35 m². <span class="p">$ 650.000 + $ 180.000 exp.</span> <span class="ringed">Apto seguro de caución<svg class="ring" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M30 9C70 1 150 2 186 13C202 19 200 43 172 51C126 61 52 59 18 48C-2 41 2 21 26 12C46 5 82 4 104 6"/></svg></span>.' },
+    { x: true, extra: true, html: '<b>Las Cañitas</b> 2 amb. a estrenar, amenities. <span class="p">USD 1.300</span> Recibo de sueldo 4 veces el alquiler.' },
+    { x: true, html: '<b>Palermo Soho</b> 2 amb. c/patio, PB. <span class="p">$ 820.000 + exp.</span> No se aceptan mascotas.' },
+    { x: false, html: '<b>Las Cañitas</b> Dorrego al 2700. 2 amb., 60 m², luminoso. <span class="p">USD 1.000 + exp.</span> Acepta mascotas.' },
+    { x: true, extra: true, html: '<b>Palermo Chico</b> 2 amb. categoría, cochera. <span class="p">USD 1.800</span> Garantía propietaria excluyente.' },
+    { x: true, html: '<b>Villa Crespo</b> lindero Palermo, 2 amb. contrafrente. <span class="p">$ 690.000</span> Sólo garantía propietaria.' },
+    { x: false, html: '<b>Palermo</b> Bulnes al 1400. 2 amb., 50 m². <span class="p">$ 750.000 + $ 260.000 exp.</span> Acepta seguro de caución.' },
+    { x: true, extra: true, html: '<b>Palermo</b> 2 amb. reciclado, 40 m². <span class="p">$ 610.000</span> Ingresos en blanco 4 veces el alquiler.' },
+  ];
+
+  function moment(dir, rec) {
+    if (dir === 'ventana') return '';
+    const intro = {
+      base: ['De 212 avisos a los 3 que te aceptan', 'Cada resultado trae la frase del aviso que lo prueba, para que no tengas que creernos'],
+      clasificados: ['De 212 avisos a los 3 que te aceptan', 'Tachamos los que piden algo que no declaraste. Los que quedan vienen con la frase que lo prueba.'],
+      carpeta: ['Tu situación, en una carpeta', 'Garantía, ingresos y mascotas se declaran una vez y quedan en este dispositivo. Ninguna inmobiliaria la ve hasta que consultás.'],
+    }[dir];
+    const visual = {
+      base: () => `<figure class="quote">
+          <p class="where">Bonpland 2348 · Palermo Hollywood</p>
+          <blockquote><span class="gm">«</span>Apto garantía Finaer<span class="gm">»</span></blockquote>
+          <p class="evidence">Luz natural alta: el aviso dice <q>luminoso</q></p>
+          <figcaption><span class="verdict" data-v="qualifies">Calificás</span><span class="secondary">Declaraste seguro de caución</span><span class="muted">Zonaprop · LORIA Inmobiliaria</span></figcaption>
+        </figure>`,
+      clasificados: () => `<div class="cls" role="img" aria-label="Columna de clasificados de ejemplo: seis avisos tachados y tres sin tachar; uno tiene marcada la frase Apto seguro de caución">
+          <div class="cls-head meta" aria-hidden="true"><span>Alquileres · Palermo · 2 ambientes</span><span>Ejemplo</span></div>
+          <div class="cls-cols" aria-hidden="true">${ADS.map((a) => `<p class="ad${a.x ? ' x' : ''}${a.extra ? ' extra' : ''}">${a.html}</p>`).join('')}</div>
+        </div>`,
+      carpeta: () => folder(rec),
+    }[dir]();
+    return `<section class="wrap moment" aria-labelledby="moment-h">
+      <div class="moment-text">
+        <h2 id="moment-h">${intro[0]}</h2>
+        <p>${intro[1]}</p>
+        ${dir === 'carpeta' ? '' : '<span class="meta">Ejemplo</span>'}
+      </div>
+      ${visual}
+    </section>`;
+  }
+
+  const footer = () => `
+    <footer class="wrap foot">
+      <div class="foot-brand"><a class="logo" href="#" aria-label="Hausy, inicio">hausy</a><span>Alquileres en CABA</span></div>
+      <nav aria-label="Pie"><a href="#como">Cómo funciona</a><a href="#">Soy inmobiliaria</a><a href="#">Ingresar</a></nav>
+      <p class="meta">Prototipo · Seminario de Integración Profesional, Grupo 2</p>
+    </footer>`;
+
+  const landing = (dir, rec, q) => `
+    <div class="landing">
+      <section class="wrap hero" aria-label="Buscar">
+        ${dir === 'ventana' ? `<div>${heroText(rec, q)}</div><figure class="facade-fig">${facade()}<figcaption>Ejemplo: de 212 avisos, las 3 ventanas que te aceptan</figcaption></figure>` : heroText(rec, q)}
+      </section>
+      ${how()}
+      ${moment(dir, rec)}
+      ${footer()}
+    </div>`;
+
+  const workspace = (rec, q) => `
+    <div class="ws">
+      <aside class="ws-side" aria-label="Tu búsqueda">
+        <button class="btn btn-ghost ws-back" type="button" data-back>${ICON.left}Volver</button>
+        <div class="criteria" role="group" aria-label="Criterios">${['2 ambientes', 'Palermo', 'Luz natural'].map((c) => `<button class="crit" type="button" data-crit aria-label="Quitar ${c}">${c}${ICON.x}</button>`).join('')}</div>
+        <p class="bubble">${esc(q)}</p>
+        ${rec.data ? `<p class="ws-sit">Con tu situación: ${esc(summary(rec.data))}</p>` : ''}
+        <form class="ws-composer" data-ws-composer>
+          <label class="sr-only" for="q2">Sumar a la búsqueda</label>
+          <textarea id="q2" rows="1" placeholder="Agregá algo, como con balcón" enterkeyhint="send"></textarea>
+          <button class="btn btn-primary" type="submit">Sumar</button>
+        </form>
+      </aside>
+      <section class="ws-results" aria-label="Resultados" aria-busy="true">
+        <h2 class="sr-only" tabindex="-1" data-ws-focus>Resultados</h2>
+        <p class="ws-step" aria-live="polite"><span class="spin" aria-hidden="true"></span><span data-paso>${PASOS[0]}</span></p>
+        <ol class="sk-list" aria-hidden="true">${'<li class="sk"><div class="sk-photo"></div><div class="sk-lines"><i style="width:58%"></i><i style="width:36%"></i><i style="width:72%"></i><i style="width:44%"></i></div></li>'.repeat(3)}</ol>
+      </section>
+    </div>`;
+
+  const page = (dir) => header() + `<div class="view" data-view>${landing(dir, load(), '')}</div><div class="scrim" data-scrim></div>`;
+
+  /* ---------- Behavior ---------- */
+  function variant(dir) {
+    return (stage) => {
+      document.documentElement.dataset.direction = dir;
+      const root = document.documentElement;
+      let rec = load();
+      let iv = null; // { step, answers, mode: 'manual' | 'search', trigger, query }
+      let lastQ = '';
+      let timers = [];
+      let observer = null;
+      let drag = null;
+
+      const view = stage.querySelector('[data-view]');
+      const scrim = stage.querySelector('[data-scrim]');
+      const $ = (s) => stage.querySelector(s);
+      const panel = () => $('[data-iv]');
+
+      function theme() { return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+      function paintTheme() {
+        const b = $('[data-theme-toggle]');
+        b.dataset.current = theme();
+        b.setAttribute('aria-label', theme() === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro');
+      }
+      function autosize(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; }
+
+      function initLanding() {
+        observer?.disconnect();
+        const ring = $('.ring');
+        if (ring) {
+          observer = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              observer.disconnect();
+              timers.push(setTimeout(() => ring.classList.add('drawn'), 240));
+            }
+          }, { threshold: 1, rootMargin: '0px 0px -10% 0px' });
+          observer.observe(ring);
+        }
+        const q = $('#q');
+        if (q) autosize(q);
+      }
+
+      function renderSit() {
+        $('[data-sit-slot]').innerHTML = sitSlot(rec);
+        const f = $('[data-folder]');
+        if (f) f.outerHTML = folder(rec);
+      }
+
+      /* Interview */
+      function openIv(mode, trigger, answers = {}) {
+        const p = panel();
+        iv = { step: 0, answers: { ...answers }, mode, trigger };
+        paint(0);
+        // Origin-aware: the panel grows from the trigger's center, not its own.
+        if (p.offsetParent) {
+          const t = trigger.getBoundingClientRect();
+          const s = p.offsetParent.getBoundingClientRect();
+          const ox = t.left + t.width / 2 - (s.left + p.offsetLeft);
+          p.style.setProperty('--origin', `${Math.round(ox)}px ${Math.round(t.top - s.top - p.offsetTop + t.height / 2)}px`);
+        }
+        p.setAttribute('data-open', '');
+        trigger.setAttribute('aria-expanded', 'true');
+        if (sheetMode()) {
+          p.setAttribute('aria-modal', 'true');
+          scrim.setAttribute('data-open', '');
+          root.style.overflow = 'hidden';
+        } else p.removeAttribute('aria-modal');
+        p.querySelector('h2').focus({ preventScroll: true });
+      }
+      function closeIv({ instant = false, restoreFocus = true } = {}) {
+        if (!iv) return;
+        const p = panel();
+        const trig = iv.trigger;
+        iv = null;
+        if (instant) { p.style.transition = 'none'; scrim.style.transition = 'none'; }
+        p.removeAttribute('data-open');
+        p.style.transform = '';
+        scrim.removeAttribute('data-open');
+        scrim.style.opacity = '';
+        root.style.overflow = '';
+        if (instant) requestAnimationFrame(() => { p.style.transition = ''; scrim.style.transition = ''; });
+        if (trig?.isConnected) {
+          trig.setAttribute('aria-expanded', 'false');
+          if (restoreFocus) trig.focus({ preventScroll: true });
+        }
+      }
+      function paint(dirn) {
+        const p = panel();
+        const s = STEPS[iv.step];
+        const answered = Object.values(iv.answers).some(Boolean);
+        const note = iv.step === 0
+          ? (iv.mode === 'search' ? 'Antes de buscar: cuatro toques y te mostramos primero dónde podés aplicar' : 'Se guarda solo en este dispositivo')
+          : '';
+        if (!p.querySelector('[data-iv-body]')) {
+          p.innerHTML = `<span class="iv-tab">Tu situación</span>
+            <div class="iv-grip" data-drag aria-hidden="true"><i></i></div>
+            <div class="iv-bar" data-drag>
+              <button class="icon-btn iv-back" type="button" data-iv-back aria-label="Pregunta anterior">${ICON.back}</button>
+              <span class="iv-prog" data-iv-prog aria-live="polite"></span>
+              <button class="btn btn-ghost" type="button" data-iv-skip>Saltar</button>
+              <button class="btn btn-primary" type="button" data-iv-done>Listo</button>
+            </div>
+            <div class="iv-body" data-iv-body></div>`;
+        }
+        p.querySelector('[data-iv-back]').disabled = iv.step === 0;
+        p.querySelector('[data-iv-prog]').textContent = `${iv.step + 1} de ${STEPS.length}`;
+        const done = p.querySelector('[data-iv-done]');
+        done.setAttribute('aria-disabled', String(!answered));
+        const body = p.querySelector('[data-iv-body]');
+        body.innerHTML = `<h2 tabindex="-1" id="iv-q">${s.q}</h2>${note ? `<p class="note">${note}</p>` : ''}
+          <div class="iv-opts" role="group" aria-labelledby="iv-q">${s.opts.map((o) => {
+            const on = iv.answers[s.key] === o;
+            return `<button class="choice" type="button" data-opt="${esc(o)}" aria-pressed="${on}">${esc(o)}${on ? ICON.check : ''}</button>`;
+          }).join('')}</div>`;
+        if (dirn) {
+          body.animate(reduced()
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ opacity: 0, transform: `translateX(${dirn * 12}px)` }, { opacity: 1, transform: 'none' }],
+            { duration: 200, easing: getComputedStyle(root).getPropertyValue('--ease').trim() });
+          body.querySelector('h2').focus({ preventScroll: true });
+        }
+      }
+      function choose(btn) {
+        const s = STEPS[iv.step];
+        iv.answers[s.key] = btn.dataset.opt;
+        panel().querySelectorAll('[data-opt]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        const step = iv.step;
+        // A beat so the press registers before the question changes.
+        timers.push(setTimeout(() => {
+          if (!iv || iv.step !== step) return;
+          if (iv.step === STEPS.length - 1) finish();
+          else { iv.step++; paint(1); }
+        }, 140));
+      }
+      function finish() {
+        const mode = iv.mode;
+        rec = { ...rec, data: { ...iv.answers }, savedAt: Date.now() };
+        persist(rec);
+        closeIv({ instant: mode === 'search', restoreFocus: false });
+        renderSit();
+        if (mode === 'search') runSearch();
+        else $('[data-sit-edit]')?.focus({ preventScroll: true });
+      }
+      function skip() {
+        const mode = iv.mode;
+        if (!rec.data) { rec = { ...rec, skippedAt: Date.now() }; persist(rec); }
+        closeIv({ instant: mode === 'search', restoreFocus: mode !== 'search' });
+        if (mode === 'search') runSearch();
+      }
+
+      /* Split: panel slides 24px in 280ms, results fade in after 120ms. No text morph. */
+      function onSearch() {
+        lastQ = $('#q').value.trim();
+        if (!rec.data && !rec.skippedAt) { openIv('search', $('[data-composer] [type=submit]')); return; }
+        runSearch();
+      }
+      function runSearch() {
+        const q = lastQ || PLACEHOLDER;
+        const old = view.firstElementChild;
+        window.scrollTo(0, 0);
+        old.style.cssText = 'position:absolute;inset:0 0 auto;pointer-events:none';
+        view.style.overflow = 'clip';
+        view.insertAdjacentHTML('beforeend', workspace(rec, q));
+        const ws = view.lastElementChild;
+        const ease = getComputedStyle(root).getPropertyValue('--ease').trim();
+        const end = () => { old.remove(); view.style.overflow = ''; };
+        if (reduced()) {
+          old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).finished.then(end);
+          ws.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
+        } else {
+          old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' }).finished.then(end);
+          ws.querySelector('.ws-side').animate([{ opacity: 0, transform: 'translateX(-24px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: ease, fill: 'backwards' });
+          ws.querySelector('.ws-results').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 120, easing: 'ease-out', fill: 'backwards' });
+        }
+        ws.querySelector('[data-ws-focus]').focus({ preventScroll: true });
+        const paso = ws.querySelector('[data-paso]');
+        PASOS.slice(1).forEach((t, i) => timers.push(setTimeout(() => { if (paso.isConnected) paso.textContent = t; }, 700 * (i + 1))));
+      }
+      function back() {
+        timers.forEach(clearTimeout); timers = [];
+        view.innerHTML = landing(dir, rec, lastQ);
+        initLanding();
+        view.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+        $('#q').focus({ preventScroll: true });
+      }
+
+      function toggleMenu(force) {
+        const m = $('[data-menu]');
+        const btn = $('[data-menu-btn]');
+        const open = force ?? !m.hasAttribute('data-open');
+        m.toggleAttribute('data-open', open);
+        btn.setAttribute('aria-expanded', String(open));
+      }
+
+      /* Events, all delegated so a re-render needs no rewiring */
+      const onClick = (e) => {
+        const b = e.target.closest('button, a, [data-scrim]');
+        if (!b) return;
+        if (b.matches('[data-theme-toggle]')) {
+          root.dataset.theme = theme() === 'dark' ? 'light' : 'dark';
+          const u = new URL(location); u.searchParams.set('theme', root.dataset.theme); history.replaceState(null, '', u);
+          paintTheme();
+        } else if (b.matches('[data-menu-btn]')) toggleMenu();
+        else if (b.closest('[data-menu]')) toggleMenu(false);
+        else if (b.matches('[data-sit-open]')) iv ? closeIv() : openIv('manual', b);
+        else if (b.matches('[data-sit-edit]')) iv ? closeIv() : openIv('manual', b, rec.data);
+        else if (b.matches('[data-sit-clear]')) { forget(); rec = {}; renderSit(); $('[data-sit-open]').focus({ preventScroll: true }); }
+        else if (b.matches('[data-example]')) { const q = $('#q'); q.value = b.textContent; autosize(q); q.focus(); }
+        else if (b.matches('[data-opt]') && iv) choose(b);
+        else if (b.matches('[data-iv-back]') && iv && iv.step > 0) { iv.step--; paint(-1); }
+        else if (b.matches('[data-iv-skip]') && iv) skip();
+        else if (b.matches('[data-iv-done]') && iv) finish();
+        else if (b.matches('[data-scrim]')) closeIv();
+        else if (b.matches('[data-back]')) back();
+        else if (b.matches('[data-crit]')) {
+          const next = b.nextElementSibling || b.previousElementSibling;
+          b.remove(); next?.focus();
+        } else if (b.matches('a[href="#"]')) e.preventDefault();
+      };
+      const onSubmit = (e) => {
+        e.preventDefault();
+        if (e.target.matches('[data-composer]')) onSearch();
+        else if (e.target.matches('[data-ws-composer]')) {
+          const t = e.target.querySelector('textarea');
+          if (!t.value.trim()) return;
+          e.target.insertAdjacentHTML('beforebegin', `<p class="bubble">${esc(t.value.trim())}</p>`);
+          t.value = ''; autosize(t);
+        }
+      };
+      const onInput = (e) => { if (e.target.tagName === 'TEXTAREA') autosize(e.target); };
+      const onExampleDown = (e) => { if (e.target.closest('[data-example]')) e.preventDefault(); }; // keep focus in the input
+      const onKey = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA' && !e.isComposing) {
+          e.preventDefault(); e.target.form.requestSubmit(); return;
+        }
+        if (e.key === 'Escape') {
+          if (iv) { e.preventDefault(); closeIv(); }
+          else if ($('[data-menu]')?.hasAttribute('data-open')) { toggleMenu(false); $('[data-menu-btn]').focus(); }
+          return;
+        }
+        if (e.key === 'Tab' && iv && sheetMode()) {
+          const f = [...panel().querySelectorAll('button:not([disabled]):not([aria-disabled="true"])')].filter((x) => x.offsetParent);
+          if (!f.length) return;
+          const first = f[0], last = f[f.length - 1];
+          const inside = panel().contains(document.activeElement);
+          if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
+        }
+      };
+      const onDocDown = (e) => {
+        if (iv && !sheetMode() && !panel().contains(e.target) && !iv.trigger.contains(e.target)) closeIv({ restoreFocus: false });
+        const m = $('[data-menu]');
+        if (m?.hasAttribute('data-open') && !m.contains(e.target) && !e.target.closest('[data-menu-btn]')) toggleMenu(false);
+      };
+      const onFocusOut = (e) => {
+        // A non-modal popover closes when keyboard focus leaves it.
+        if (!iv || sheetMode() || !e.relatedTarget) return;
+        const p = panel();
+        if (p.contains(e.target) && !p.contains(e.relatedTarget) && !iv.trigger.contains(e.relatedTarget)) closeIv({ restoreFocus: false });
+      };
+
+      /* Sheet drag: tracks the finger 1:1, closes past 30% or on a downward flick */
+      const onDragStart = (e) => {
+        if (!iv || !sheetMode() || !e.target.closest('[data-drag]') || e.target.closest('button')) return;
+        const p = panel();
+        drag = { y0: e.clientY, y: e.clientY, t: e.timeStamp, v: 0, h: p.offsetHeight, el: e.target.closest('[data-drag]') };
+        drag.el.setPointerCapture(e.pointerId);
+        p.style.transition = 'none';
+        scrim.style.transition = 'none';
+      };
+      const onDragMove = (e) => {
+        if (!drag) return;
+        const dt = Math.max(1, e.timeStamp - drag.t);
+        drag.v = (e.clientY - drag.y) / dt;
+        drag.y = e.clientY; drag.t = e.timeStamp;
+        let dy = e.clientY - drag.y0;
+        if (dy < 0) dy = -Math.sqrt(-dy) * 2; // rubber-band upward
+        panel().style.transform = `translateY(${dy}px)`;
+        scrim.style.opacity = String(1 - Math.max(0, dy) / drag.h);
+      };
+      const onDragEnd = () => {
+        if (!drag) return;
+        const p = panel();
+        const dy = drag.y - drag.y0;
+        const shouldClose = dy > drag.h * 0.3 || drag.v > 0.5;
+        drag = null;
+        p.style.transition = ''; scrim.style.transition = '';
+        if (shouldClose) closeIv();
+        else { p.style.transform = ''; scrim.style.opacity = ''; }
+      };
+
+      stage.addEventListener('click', onClick);
+      stage.addEventListener('submit', onSubmit);
+      stage.addEventListener('input', onInput);
+      stage.addEventListener('mousedown', onExampleDown);
+      stage.addEventListener('focusout', onFocusOut);
+      stage.addEventListener('pointerdown', onDragStart);
+      stage.addEventListener('pointermove', onDragMove);
+      stage.addEventListener('pointerup', onDragEnd);
+      stage.addEventListener('pointercancel', onDragEnd);
+      document.addEventListener('keydown', onKey);
+      document.addEventListener('pointerdown', onDocDown);
+
+      paintTheme();
+      initLanding();
+
+      return () => {
+        timers.forEach(clearTimeout);
+        observer?.disconnect();
+        root.style.overflow = '';
+        stage.removeEventListener('click', onClick);
+        stage.removeEventListener('submit', onSubmit);
+        stage.removeEventListener('input', onInput);
+        stage.removeEventListener('mousedown', onExampleDown);
+        stage.removeEventListener('focusout', onFocusOut);
+        stage.removeEventListener('pointerdown', onDragStart);
+        stage.removeEventListener('pointermove', onDragMove);
+        stage.removeEventListener('pointerup', onDragEnd);
+        stage.removeEventListener('pointercancel', onDragEnd);
+        document.removeEventListener('keydown', onKey);
+        document.removeEventListener('pointerdown', onDocDown);
+      };
+    };
+  }
+
+  Proto.start({
+    title: 'Landing',
+    replay: true,
+    position: 'bottom',
+    variants: [
+      { name: 'Silencio', axis: 'Restricción pura: brilla solo la cita del aviso', render: () => page('base'), setup: variant('base') },
+      { name: 'Clasificados', axis: 'Editorial: la página de clasificados del domingo', render: () => page('clasificados'), setup: variant('clasificados') },
+      { name: 'Carpeta', axis: 'La carpeta del inquilino: tu situación como objeto', render: () => page('carpeta'), setup: variant('carpeta') },
+      { name: 'Ventana', axis: 'Calidez fotográfica: fachada con tres ventanas encendidas', render: () => page('ventana'), setup: variant('ventana') },
+    ],
+  });
+})();
+</script>
+</body>
+</html>

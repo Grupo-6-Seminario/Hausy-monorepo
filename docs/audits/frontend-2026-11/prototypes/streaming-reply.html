@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Respuesta en vivo</title>
+<link rel="stylesheet" href="../shared/hausy.css">
+<link rel="stylesheet" href="../shared/picker.css">
+<style>
+/* ---------- Workspace + card primitives (same in landing-to-results.html) ---------- */
+.app { min-height: 100dvh; }
+.h-actions .btn { min-height: 36px; font-size: 14px; }
+@media (max-width: 720px) { .hide-sm { display: none; } }
+.ws { display: grid; grid-template-columns: 400px minmax(0, 1fr); min-height: calc(100dvh - var(--header-height)); }
+.ws[data-layout='summary'] { grid-template-columns: 340px minmax(0, 1fr); }
+.side { position: sticky; top: var(--header-height); height: calc(100dvh - var(--header-height)); display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--border); }
+.side-scroll { flex: 1; min-height: 0; overflow: auto; padding: 24px 22px; overscroll-behavior: contain; }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.side-head h2 { font-size: 26px; }
+.link { padding: 0; border: 0; background: none; color: var(--primary); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.convo { display: grid; gap: 18px; margin: 20px -22px 0; padding: 16px 22px 0; border-top: 1px solid var(--border); list-style: none; }
+.who { font: 500 11px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); }
+.turn-user { display: grid; justify-items: end; gap: 6px; }
+.turn-hausy { display: grid; gap: 10px; min-width: 0; }
+.bubble { max-width: 88%; padding: 12px 14px; border-radius: 16px 16px 4px 16px; background: var(--secondary); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.dock { padding: 12px 16px 16px; border-top: 1px solid var(--border); }
+.dock-label { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.ws-composer { display: grid; gap: 8px; padding: 12px 12px 10px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
+.ws-composer textarea { width: 100%; min-height: 48px; padding: 0; border: 0; background: transparent; font-size: 16px; line-height: 1.5; resize: none; outline: none; }
+.ws-composer:focus-within { border-color: var(--ring); }
+.ws-composer .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.results { min-width: 0; padding: 28px clamp(16px, 3vw, 48px) 140px; }
+.res-title { font-size: clamp(30px, 3.4vw, 44px); font-variant-numeric: tabular-nums; }
+.res-sub { margin-top: 6px; color: var(--muted-foreground); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--muted-foreground); }
+.situation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; padding: 10px 12px 10px 18px; }
+.situation b { color: var(--primary); font-size: 14px; }
+.situation .pill { min-width: 0; padding: 5px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 13px; overflow-wrap: anywhere; }
+.situation .btn { margin-left: auto; min-height: 34px; }
+.cards { display: grid; gap: 16px; margin: 22px 0 0; padding: 0; list-style: none; }
+.cards > li { position: relative; }
+.pcard { position: relative; display: grid; gap: 12px; padding: 20px 24px; scroll-margin: 96px; }
+.pcard[data-featured] { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.pcard::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 0 2px var(--primary); opacity: 0; transition: opacity 150ms ease; pointer-events: none; }
+.pcard.is-hl::after, .pcard.is-flash::after { opacity: 1; }
+.pcard:focus-visible { outline: none; }
+.pcard:focus-visible::after { opacity: 1; }
+.pc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pc-feat { padding: 4px 10px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 12px; font-weight: 500; }
+.pc-rank { margin-left: auto; padding: 4px 7px; border-radius: 6px; background: var(--secondary); font: 500 12px/1 var(--font-mono); }
+.pc-reason { font-size: 14px; color: var(--muted-foreground); }
+.pc-sum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; }
+.pc-street { min-width: 0; font-size: 21px; overflow-wrap: anywhere; }
+.pc-price { text-align: right; }
+.pc-price .price { font-size: 21px; }
+.pc-price .small { font-size: 13px; color: var(--muted-foreground); }
+.pc-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pc-metrics li { padding: 4px 10px; border-radius: 8px; background: var(--secondary); font-size: 13px; }
+.pc-facts { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.fact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.fact q { color: var(--muted-foreground); overflow-wrap: anywhere; }
+.pc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pc-foot .small { font-size: 13px; color: var(--muted-foreground); }
+.pc-foot .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.skel { gap: 14px; }
+.cards > li > .skel-ghost { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.bar { height: 12px; border-radius: 999px; background: color-mix(in srgb, var(--muted-foreground) 14%, var(--card)); }
+.skel .r { display: flex; justify-content: space-between; gap: 16px; }
+.readout { position: fixed; right: 12px; bottom: 72px; z-index: 30; max-width: calc(100vw - 24px); padding: 6px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-glass); color: var(--muted-foreground); font: 500 11px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
+.readout b { color: var(--foreground); font-weight: 500; }
+.readout .ok { color: var(--signal-evidence); }
+.readout .bad { color: var(--destructive); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Reading ---------- */
+.reading { display: grid; gap: 12px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.reading h3 { margin-top: 4px; font-size: 19px; }
+.ref { display: inline-flex; align-items: center; height: 22px; margin-right: 4px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-foreground); font: 500 12px/1 var(--font-mono); vertical-align: 1px; cursor: pointer; transition: transform 140ms var(--ease-out), background-color 150ms ease; }
+.ref:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .ref:hover { background: color-mix(in srgb, var(--primary) 30%, var(--accent)); } }
+.status { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 14px; }
+.pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+
+/* Pasos verificables */
+.steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.steps li { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); }
+.steps li[data-state='done'] { color: var(--foreground); }
+.steps .tick { display: grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--primary); font-size: 12px; }
+.steps li[data-state='done'] .tick::before { content: '✓'; }
+.steps li[data-state='active'] .tick::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: pulse 1s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .steps li[data-state='active'] .tick::before { animation: none; } }
+.steps + .reading { padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* Resumen arriba */
+.summary { display: grid; gap: 10px; margin-top: 18px; padding: 16px 20px; }
+.sum-clip { --line: 1.6em; position: relative; height: calc(var(--line) * 3); overflow: hidden; }
+.sum-clip[data-overflow]:not([data-open]) { -webkit-mask-image: linear-gradient(#000 calc(100% - var(--line)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--line)), transparent); }
+.sum-clip .reading { line-height: var(--line); }
+.sum-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; }
+.sum-foot .link[hidden] { display: none; }
+
+/* Anotación en la tarjeta */
+.tail { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; transition: mask-size 160ms ease-out, -webkit-mask-size 160ms ease-out; }
+.tail[data-done] { -webkit-mask-size: calc(100% + 24px) 100%; mask-size: calc(100% + 24px) 100%; }
+.log { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 14px; }
+.log .to { color: var(--muted-foreground); font-size: 13px; }
+.pc-note { display: grid; gap: 6px; padding: 10px 14px; border-left: 2px solid var(--primary); border-radius: 0 12px 12px 0; background: color-mix(in srgb, var(--accent) 55%, transparent); font-size: 14px; line-height: 1.55; }
+.pc-note .who { display: flex; align-items: center; gap: 8px; }
+
+/* Silencioso */
+.elapsed { color: var(--muted-foreground); font: 500 13px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .ws, .ws[data-layout='summary'] { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked: search context, then results, then a compact composer pinned to the bottom. */
+  .side { display: contents; }
+  .side-scroll { order: 0; overflow: visible; padding: 20px 16px; border-bottom: 1px solid var(--border); }
+  .results { order: 1; }
+  .dock { order: 2; position: sticky; bottom: 0; z-index: 10; padding: 10px 12px; background: var(--surface-glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .dock-label, .ws-composer .hint { display: none; }
+  .ws-composer { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 8px 8px 8px 14px; }
+  .convo { margin-inline: -16px; padding-inline: 16px; }
+  .results { padding-top: 22px; }
+  .pcard { padding: 16px; }
+  .pc-price { text-align: left; }
+  .summary { padding: 14px 16px; }
+}
+@media (max-width: 600px) { .readout { font-size: 10px; } .readout .more { display: none; } }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../shared/data.js"></script>
+<script src="../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  // Audit (real): cards 3.1 s, first token 5.2 s. Compressed ×0.23 so the first token lands at 1.2 s.
+  const CARDS_AT = 720;
+  const FIRST_TOKEN = 1200;
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const fmt = (ms) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
+  const PROV = { published: 'Publicado', inferred: 'Inferido', missing: 'Falta' };
+
+  // ---------- Markup ----------
+  const skeleton = () => `
+    <div class="card pcard skel" aria-hidden="true">
+      <div class="r"><div class="bar" style="width:36%"></div><div class="bar" style="width:8%"></div></div>
+      <div class="r"><div class="bar" style="width:52%;height:18px"></div><div class="bar" style="width:20%;height:18px"></div></div>
+      <div class="bar" style="width:40%"></div>
+      <div class="bar" style="width:100%;height:40px;border-radius:12px"></div>
+      <div class="r"><div class="bar" style="width:30%"></div><div class="bar" style="width:26%;height:36px"></div></div>
+    </div>`;
+
+  const card = (l) => {
+    const facts = l.matches.map((m) => `<div class="fact"><span>${esc(m.label)}</span><span class="prov" data-prov="${m.prov}">${PROV[m.prov]}</span>${m.quote ? `<q>${esc(m.quote)}</q>` : ''}</div>`)
+      .concat(l.unknowns.map((u) => `<div class="fact"><span>${esc(u.label)}</span><span class="prov" data-prov="missing">Falta</span><span class="muted">${esc(u.note)}</span></div>`)).join('');
+    const metrics = [`${l.amb} amb`, `${l.dorm} dorm`, l.banos ? `${l.banos} baño${l.banos > 1 ? 's' : ''}` : null, `${l.m2} m²`].filter(Boolean);
+    return `
+    <li><article class="card pcard" id="card-${l.rank}" data-rank="${l.rank}" tabindex="-1" ${l.featured ? 'data-featured' : ''} aria-label="#${l.rank} ${esc(l.street)}">
+      <div class="pc-head"><span class="badge" data-signal="${H.verdictSignal[l.verdict]}">${l.conditionLabel || H.verdictLabel[l.verdict]}</span>${l.featured ? '<span class="pc-feat">Destacada por Hausy</span>' : ''}<span class="pc-rank">#${l.rank}</span></div>
+      <p class="pc-reason">${esc(l.reason)}</p>
+      <div class="pc-sum"><h3 class="pc-street">${esc(l.street)}${l.area ? `, ${esc(l.area)}` : ''}</h3>
+        <div class="pc-price"><span class="price">${l.price}</span> <span class="muted">/ mes</span>${l.approxArs ? `<div class="small">${l.approxArs}</div>` : ''}${l.expensas ? `<div class="small">+ ${l.expensas} expensas</div>` : ''}</div></div>
+      <ul class="pc-metrics">${metrics.map((m) => `<li>${m}</li>`).join('')}</ul>
+      <div class="pc-facts">${facts}</div>
+      <div class="pc-foot"><span class="small">Publicado en ${l.source} · ${esc(l.agency)}</span><div class="btns"><button class="btn btn-primary">Contactar</button><button class="btn">Ver publicación</button></div></div>
+    </article></li>`;
+  };
+
+  // `hausyTurn` is the side-column message; `summary` puts the message above the results instead.
+  const page = ({ hausyTurn = '', summary = '', layout = '' }) => `
+    <div class="app">
+      <header class="h-header"><a class="h-logo" href="#" aria-label="Hausy, inicio">hausy</a>
+        <div class="h-actions"><button class="btn hide-sm">Soy inmobiliaria</button><button class="btn">Ingresar</button></div></header>
+      <div class="ws" ${layout ? `data-layout="${layout}"` : ''}>
+        <aside class="side" aria-label="Tu búsqueda">
+          <div class="side-scroll">
+            <div class="side-head"><h2>Tu búsqueda</h2><button class="link">Empezar de nuevo</button></div>
+            <div class="chips">${H.criteria.map((c) => `<span class="chip">${c}</span>`).join('')}</div>
+            <ol class="convo">
+              <li class="turn-user"><span class="who">Vos</span><p class="bubble">${esc(H.query)}</p></li>
+              ${hausyTurn}
+            </ol>
+          </div>
+          <div class="dock">
+            <p class="dock-label">Sumá a tu búsqueda</p>
+            <form class="ws-composer" onsubmit="return false"><label class="sr-only" for="q2">Sumá a tu búsqueda</label><textarea id="q2" rows="2" placeholder="Sumá algo: “que tenga balcón”, “priorizá el silencio”…"></textarea>
+              <div class="row"><span class="hint">Enter para sumar</span><button class="btn btn-primary" data-stop>Detener</button></div></form>
+          </div>
+        </aside>
+        <section class="results" aria-label="Resultados" aria-busy="true">
+          <h2 class="res-title">Tu selección</h2>
+          <p class="res-sub">Ordenadas por si podés alquilarlas</p>
+          <div class="legend">Origen del dato: <span class="prov" data-prov="published">Publicado</span><span class="prov" data-prov="inferred">Inferido</span><span class="prov" data-prov="missing">Falta</span></div>
+          <div class="card situation"><b>Tu situación</b><span class="pill">${H.situation.summary}</span><button class="btn">Editar</button></div>
+          ${summary}
+          <ol class="cards">${[0, 1, 2].map(() => `<li>${skeleton()}</li>`).join('')}</ol>
+        </section>
+      </div>
+      <p class="sr-only" aria-live="polite" data-live></p>
+      <div class="readout" aria-hidden="true">Buscando…</div>
+    </div>`;
+
+  // ---------- Simulated network: bursty stream exactly as measured ----------
+  function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+  function simulate({ onCards, onChunk, onDone }, timers) {
+    const r = rng(11);
+    const chunks = [];
+    for (let i = 0; i < H.reply.length;) { const n = 35 + Math.floor(r() * 59); chunks.push(H.reply.slice(i, i + n)); i += n; }
+    let k = 0;
+    const tick = () => {
+      onChunk(chunks[k++]);
+      if (k < chunks.length) onChunk(chunks[k++]); // two deltas per burst
+      if (k < chunks.length) timers.push(setTimeout(tick, 175 + r() * 40)); // ~195 ms between bursts
+      else onDone();
+    };
+    timers.push(setTimeout(onCards, CARDS_AT));
+    timers.push(setTimeout(tick, FIRST_TOKEN));
+  }
+
+  // ---------- Pacers: turn bursts into a reveal rhythm ----------
+  function immediatePacer(push) { return { add: push, finish: (cb) => cb(), cancel() {} }; }
+  function framePacer(push, take) {
+    let buf = '', raf = 0, done = false, onEmpty = null;
+    const step = () => {
+      raf = 0;
+      const n = take(buf, done);
+      if (n > 0) { push(buf.slice(0, n)); buf = buf.slice(n); }
+      if (buf && (n > 0 || !done)) raf = requestAnimationFrame(step);
+      else if (done) { if (buf) push(buf), (buf = ''); onEmpty && onEmpty(); onEmpty = null; }
+    };
+    return {
+      add(t) { buf += t; if (!raf) raf = requestAnimationFrame(step); },
+      finish(cb) { done = true; onEmpty = cb; if (!raf) step(); },
+      cancel() { cancelAnimationFrame(raf); },
+    };
+  }
+  // rAF drain: per frame show max(2, ceil(buffer/10)) chars.
+  const drain = (push) => framePacer(push, (buf) => Math.min(buf.length, Math.max(2, Math.ceil(buf.length / 10))));
+  // Whole words only; a burst of words is spread over frames.
+  const words = (push) => framePacer(push, (buf, done) => {
+    const re = /\S+\s+/g; const ends = [];
+    let m; while ((m = re.exec(buf))) ends.push(re.lastIndex);
+    if (!ends.length) return done ? buf.length : 0;
+    return ends[Math.min(ends.length, Math.max(1, Math.ceil(ends.length / 8))) - 1];
+  });
+  // Completed paragraphs only.
+  function paragraphs(push) {
+    let buf = '';
+    return {
+      add(t) { buf += t; let i; while ((i = buf.indexOf('\n\n')) >= 0) { push(buf.slice(0, i + 2)); buf = buf.slice(i + 2); } },
+      finish(cb) { if (buf) push(buf); buf = ''; cb(); },
+      cancel() {},
+    };
+  }
+
+  // ---------- Writers: how revealed text lands in an element ----------
+  const plainWriter = { write(el, t) { el.append(t); }, settle() {} };
+  const wordWriter = {
+    write(el, t) {
+      for (const w of t.match(/\S+\s*|\s+/g) || []) {
+        const s = document.createElement('span'); s.textContent = w; el.append(s);
+        if (!reduced()) s.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      }
+    },
+    settle() {},
+  };
+  // The newest characters sit in a masked tail: a 24 px gradient at the writing edge.
+  const maskWriter = {
+    write(el, t) {
+      let st = el._mask;
+      if (!st) { st = el._mask = { done: document.createTextNode(''), tail: document.createElement('span') }; st.tail.className = 'tail'; el.append(st.done, st.tail); }
+      const all = st.tail.textContent + t, keep = 12;
+      if (all.length > keep) { st.done.appendData(all.slice(0, all.length - keep)); st.tail.textContent = all.slice(-keep); }
+      else st.tail.textContent = all;
+    },
+    settle(el) { if (el._mask) el._mask.tail.dataset.done = ''; },
+  };
+
+  // ---------- Incremental renderer: '## ' headings, '#N · ' items, stable nodes ----------
+  function renderer(container, { writer, onBlock, onItem, onParagraph, onFirst }) {
+    let all = '', cur = 0, first = true;
+    const blocks = [];
+    const classify = (t, final) => {
+      if (!t.trim()) return null;
+      if (t.startsWith('## ')) return 'h';
+      if (/^#\d+ · /.test(t)) return 'item';
+      if (!final && t.startsWith('#') && t.length < 7) return null; // wait until the prefix is unambiguous
+      return 'p';
+    };
+    function create(type, text) {
+      let el, b;
+      if (type === 'h') { el = document.createElement('h3'); b = { el, targets: [el], content: (t) => [t.slice(3)] }; }
+      else if (type === 'item') {
+        const rank = Number(text.match(/^#(\d+)/)[1]);
+        const prefix = text.match(/^#\d+ · /)[0].length;
+        el = document.createElement('p'); el.className = 'item';
+        el.innerHTML = `<button class="ref" data-rank="${rank}" aria-label="Ver la propiedad #${rank}">#${rank}</button>`;
+        const span = document.createElement('span'); el.append(span);
+        b = { el, targets: [span], content: (t) => [t.slice(prefix)] };
+        if (onItem) Object.assign(b, onItem(rank, el, span, prefix));
+      } else { el = document.createElement('p'); b = { el, targets: [el], content: (t) => [t] }; }
+      b.written = b.targets.map(() => 0);
+      b.resolved = [];
+      container.append(el);
+      onBlock && onBlock(el, type);
+      return b;
+    }
+    function sync(i, text, final) {
+      if (!blocks[i]) { const type = classify(text, final); if (!type) return; blocks[i] = create(type, text); }
+      const b = blocks[i];
+      // A target may be a function that creates its element on first write (the card note).
+      const target = (j) => (typeof b.targets[j] === 'function' ? (b.resolved[j] = b.resolved[j] || b.targets[j]()) : b.targets[j]);
+      b.content(text).forEach((s, j) => {
+        if (s.length > b.written[j]) {
+          if (first) { first = false; onFirst && onFirst(); }
+          writer.write(target(j), s.slice(b.written[j])); b.written[j] = s.length;
+        }
+      });
+      if (final && !b.final) {
+        b.final = true;
+        b.targets.forEach((t, j) => { if (typeof t !== 'function' || b.resolved[j]) writer.settle(target(j)); });
+        onParagraph && onParagraph(text);
+      }
+    }
+    return {
+      push(delta) {
+        all += delta;
+        const ps = all.split('\n\n');
+        for (let i = cur; i < ps.length; i++) sync(i, ps[i].replace(/\n+$/, ''), i < ps.length - 1);
+        cur = ps.length - 1;
+      },
+      end() { const ps = all.split('\n\n'); sync(ps.length - 1, ps[ps.length - 1].replace(/\n+$/, ''), true); },
+    };
+  }
+
+  // ---------- Results entrances ----------
+  const entrances = {
+    // Wave: first four only, 0/40/70/90 ms, 8 px, 260 ms.
+    wave(list) {
+      const delays = [0, 40, 70, 90];
+      list.querySelectorAll('.pcard').forEach((el, i) => el.animate(
+        reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 260, delay: reduced() ? 0 : delays[Math.min(i, 3)], easing: EASE_OUT, fill: 'backwards' }));
+    },
+    // Lead: #1 rises 12 px in 300 ms; the rest fade 200 ms after 60 ms.
+    lead(list) {
+      list.querySelectorAll('.pcard').forEach((el, i) => {
+        if (i === 0) el.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE_OUT, fill: 'backwards' });
+        else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: reduced() ? 0 : 60, easing: 'ease-out', fill: 'backwards' });
+      });
+    },
+    // Skeleton morph: each ghost crossfades into its card in place, 180 ms with 2 px blur.
+    morph(list, ghosts) {
+      const blur = (b) => (reduced() ? 'none' : `blur(${b}px)`);
+      list.querySelectorAll('.cards > li').forEach((li, i) => {
+        const cardEl = li.querySelector('.pcard');
+        cardEl.animate([{ opacity: 0, filter: blur(2) }, { opacity: 1, filter: blur(0) }], { duration: 180, easing: 'ease-out', fill: 'backwards' });
+        if (ghosts[i]) {
+          ghosts[i].classList.add('skel-ghost');
+          li.append(ghosts[i]);
+          ghosts[i].animate([{ opacity: 1, filter: blur(0) }, { opacity: 0, filter: blur(2) }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished.then(() => ghosts[i].remove());
+        }
+      });
+    },
+    // Count-up: the title counts to 10 over 400 ms; cards fade together in 150 ms.
+    count(list, ghosts, title) {
+      list.querySelectorAll('.pcard').forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out', fill: 'backwards' }));
+      const n = H.stats.shown;
+      if (reduced()) return;
+      const t0 = performance.now();
+      return new Promise((done) => {
+        const step = (now) => {
+          const p = Math.min(1, (now - t0) / 400);
+          title.textContent = `${Math.round(n * (1 - Math.pow(1 - p, 3)))} propiedades seleccionadas`;
+          p < 1 ? requestAnimationFrame(step) : done();
+        };
+        requestAnimationFrame(step);
+      });
+    },
+  };
+
+  // ---------- One run of the timeline ----------
+  function run(stage, cfg) {
+    const timers = [];
+    const t0 = performance.now();
+    const T = (window.__timing = { variant: cfg.key, cards: null, firstText: null, complete: null });
+    const readout = stage.querySelector('.readout');
+    const live = stage.querySelector('[data-live]');
+    const msg = stage.querySelector('[data-msg]');
+    const results = stage.querySelector('.results');
+    const list = stage.querySelector('.cards');
+    const title = stage.querySelector('.res-title');
+    const scroller = stage.querySelector('.side-scroll');
+    let follow = true;
+    scroller.addEventListener('scroll', () => { follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48; }, { passive: true });
+    const keepBottom = () => { if (follow && getComputedStyle(scroller).overflowY === 'auto') scroller.scrollTop = scroller.scrollHeight; };
+
+    const paint = () => {
+      const part = (label, v) => `${label} <b>${v == null ? '…' : fmt(v)}</b>`;
+      const p = window.__proof;
+      readout.innerHTML = `${part('Tarjetas', T.cards)} · ${part('1.er texto', T.firstText)} · ${part('Completo', T.complete)}`
+        + `<span class="more"><br>${p ? (p.sameNode && p.newAnims === 0 ? '<span class="ok">Mismo nodo al terminar ✓ · 0 animaciones nuevas</span>' : `<span class="bad">Re-montó: nodo ${p.sameNode ? 'igual' : 'nuevo'}, ${p.newAnims} animaciones</span>`) : 'tiempo comprimido ×0,23 · hoy: 3,1 s / 5,2 s / 12,1 s'}</span>`;
+    };
+    paint();
+
+    const ctx = { stage, msg, list, title, timers, t0, keepBottom, live };
+    cfg.start && cfg.start(ctx);
+
+    const r = renderer(cfg.readingEl(stage), {
+      writer: reduced() ? plainWriter : cfg.writer,
+      onBlock: (el, type) => cfg.onBlock && cfg.onBlock(el, type),
+      onItem: cfg.onItem && ((rank, el, span, prefix) => cfg.onItem(ctx, rank, el, span, prefix)),
+      onParagraph: (text) => { live.textContent = text.replace(/^## /, '').replace(/^#(\d+) · /, 'Propiedad $1: '); },
+      onFirst: () => { T.firstText = performance.now() - t0; cfg.onFirstText && cfg.onFirstText(ctx); paint(); },
+    });
+    const push = (d) => { r.push(d); keepBottom(); };
+    const pacer = reduced() ? immediatePacer(push) : cfg.pacer(push);
+
+    simulate({
+      onCards: async () => {
+        const ghosts = [...list.querySelectorAll('.skel')];
+        list.innerHTML = H.listings.map(card).join('');
+        title.textContent = `${H.stats.shown} propiedades seleccionadas`;
+        stage.querySelector('.res-sub').textContent = 'Hausy destaca 3 en su lectura · ordenadas por si podés alquilarlas';
+        results.setAttribute('aria-busy', 'false');
+        cfg.onCards && cfg.onCards(ctx);
+        const counting = entrances[cfg.entrance](list, ghosts, title);
+        await new Promise(requestAnimationFrame);
+        const anims = list.getAnimations({ subtree: true });
+        await Promise.allSettled([counting, ...anims.map((a) => a.finished)]);
+        T.cards = performance.now() - t0; paint();
+      },
+      onChunk: (c) => pacer.add(c),
+      onDone: () => pacer.finish(async () => {
+        r.end();
+        // Let the writing edge settle before calling it complete, so nothing animates after.
+        await new Promise(requestAnimationFrame);
+        const pending = document.getAnimations().filter((a) => stage.contains(a.effect && a.effect.target) && a.effect.getComputedTiming().iterations !== Infinity);
+        await Promise.allSettled(pending.map((a) => a.finished));
+        complete();
+      }),
+    }, timers);
+
+    function complete() {
+      const tl = document.timeline.currentTime;
+      // Same node, attribute flip only: no key change, no remount, no entrance.
+      msg.dataset.state = 'complete';
+      msg.removeAttribute('aria-busy');
+      cfg.onComplete && cfg.onComplete(ctx);
+      stage.querySelector('[data-stop]').textContent = 'Sumar';
+      live.textContent = 'Respuesta completa.';
+      T.complete = performance.now() - t0;
+      paint();
+      // Proof: watch the node for a moment and count anything that animates or replaces it.
+      let newAnims = 0, replaced = false;
+      const count = () => newAnims++;
+      msg.addEventListener('animationstart', count);
+      msg.addEventListener('transitionstart', count);
+      const mo = new MutationObserver(() => { if (!msg.isConnected) replaced = true; });
+      mo.observe(msg.parentNode, { childList: true });
+      timers.push(setTimeout(() => {
+        newAnims += document.getAnimations().filter((a) => msg.contains(a.effect && a.effect.target) && a.startTime != null && a.startTime >= tl).length;
+        mo.disconnect();
+        window.__proof = { sameNode: !replaced && msg.isConnected && stage.querySelector('[data-msg]') === msg, newAnims, opacity: getComputedStyle(msg).opacity };
+        paint();
+      }, 700));
+    }
+    return () => { timers.forEach(clearTimeout); pacer.cancel(); };
+  }
+
+  // ---------- #N references: hover/focus highlights the card, click scrolls to it ----------
+  function wireRefs(stage) {
+    const cardOf = (ref) => ref && stage.querySelector(`#card-${ref.dataset.rank}`);
+    const set = (ref, on) => { const c = cardOf(ref); if (c) c.classList.toggle('is-hl', on); };
+    stage.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && canHover()) set(e.target.closest('.ref'), true); });
+    stage.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse') set(e.target.closest('.ref'), false); });
+    stage.addEventListener('focusin', (e) => set(e.target.closest('.ref'), true));
+    stage.addEventListener('focusout', (e) => set(e.target.closest('.ref'), false));
+    stage.addEventListener('click', (e) => {
+      const c = cardOf(e.target.closest('.ref'));
+      if (!c) return;
+      c.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+      // Separate class: the smooth scroll moves the #N away from the pointer and fires pointerout.
+      c.classList.add('is-flash');
+      setTimeout(() => c.classList.remove('is-flash'), 1200);
+    });
+  }
+
+  // ---------- Variants ----------
+  const STEPS = ['Entendí: 2 amb · Palermo · luz', `${H.stats.found} avisos en Palermo`, `${H.stats.refused} descartados por requisitos`, 'Ordenando por si podés alquilar'];
+
+  const pasos = {
+    key: 'pasos', entrance: 'wave', pacer: drain, writer: plainWriter,
+    render: () => page({ hausyTurn: `<li class="turn-hausy" data-msg aria-busy="true"><span class="who">Hausy</span><ol class="steps" aria-label="Progreso"></ol><div class="reading"></div></li>` }),
+    readingEl: (s) => s.querySelector('[data-msg] .reading'),
+    start(ctx) {
+      const ol = ctx.msg.querySelector('.steps');
+      const add = (i) => {
+        ol.querySelectorAll('[data-state="active"]').forEach((li) => (li.dataset.state = 'done'));
+        if (i == null) return;
+        ol.insertAdjacentHTML('beforeend', `<li data-state="active"><span class="tick" aria-hidden="true"></span>${STEPS[i]}</li>`);
+        if (!reduced()) ol.lastElementChild.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE_OUT });
+        ctx.live.textContent = STEPS[i];
+      };
+      add(0);
+      ctx.timers.push(setTimeout(() => add(1), 260), setTimeout(() => add(2), 520));
+      this._add = add;
+    },
+    onCards() { this._add(3); },
+    onFirstText() { this._add(null); }, // text is now the progress; no indicator stays
+  };
+
+  const resumen = {
+    key: 'resumen', entrance: 'lead', pacer: words, writer: wordWriter,
+    render: () => page({
+      layout: 'summary',
+      summary: `<article class="card summary" data-msg aria-busy="true" aria-label="Lectura de Hausy">
+        <span class="who">Hausy · tu lectura</span>
+        <div class="sum-clip" id="sum-clip"><p class="status"><span class="pulse" aria-hidden="true"></span>Leyendo ${H.stats.found} avisos de Palermo</p><div class="reading" hidden></div></div>
+        <div class="sum-foot"><button class="link" aria-expanded="false" aria-controls="sum-clip" hidden data-more>Leer completo</button></div>
+      </article>`,
+    }),
+    readingEl: (s) => s.querySelector('[data-msg] .reading'),
+    start(ctx) {
+      const clip = ctx.msg.querySelector('.sum-clip');
+      const more = ctx.msg.querySelector('[data-more]');
+      const body = clip.querySelector('.reading');
+      this._clip = clip; this._body = body;
+      // Show "Leer completo" once the reading outgrows three lines.
+      this._ro = new ResizeObserver(() => {
+        const over = body.scrollHeight > clip.clientHeight + 2;
+        if (over && !clip.hasAttribute('data-overflow')) { clip.setAttribute('data-overflow', ''); more.hidden = false; }
+      });
+      this._ro.observe(body);
+      more.addEventListener('click', () => {
+        const open = !clip.hasAttribute('data-open');
+        const from = clip.getBoundingClientRect().height;
+        const to = open ? body.scrollHeight : parseFloat(getComputedStyle(body).lineHeight) * 3;
+        clip.toggleAttribute('data-open', open);
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Mostrar menos' : 'Leer completo';
+        clip.getAnimations().forEach((a) => a.cancel());
+        if (reduced()) { clip.style.height = open ? 'auto' : ''; return; }
+        // Measured-height accordion: 220 ms ease-out, then auto so streamed text keeps growing it.
+        clip.style.height = `${to}px`;
+        clip.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 220, easing: EASE_OUT })
+          .finished.then(() => { clip.style.height = open ? 'auto' : ''; }).catch(() => {});
+      });
+    },
+    onFirstText(ctx) { ctx.msg.querySelector('.status').remove(); this._body.hidden = false; },
+  };
+
+  const notas = {
+    key: 'notas', entrance: 'morph', pacer: (push) => framePacer(push, (buf) => Math.min(buf.length, Math.max(2, Math.ceil(buf.length / 12)))), writer: maskWriter,
+    render: () => page({ hausyTurn: `<li class="turn-hausy" data-msg aria-busy="true"><span class="who">Hausy</span><p class="status"><span class="pulse" aria-hidden="true"></span>Revisando ${H.stats.found} avisos de Palermo</p><div class="reading"></div></li>` }),
+    readingEl: (s) => s.querySelector('[data-msg] .reading'),
+    onFirstText(ctx) { ctx.msg.querySelector('.status').remove(); },
+    // Each '#N · address. why…' becomes a log line here and a note pinned on card N.
+    onItem(ctx, rank, el, span, prefix) {
+      el.className = 'log';
+      const to = document.createElement('span'); to.className = 'to'; to.textContent = '→ nota en la tarjeta'; to.hidden = true;
+      el.append(to);
+      let note = null;
+      const target = ctx.stage.querySelector(`#card-${rank}`);
+      const body = () => {
+        if (note) return note;
+        to.hidden = false;
+        if (!target) return (note = span);
+        const box = document.createElement('div');
+        box.className = 'pc-note';
+        box.innerHTML = '<span class="who">Por qué la elegí <span class="prov" data-prov="inferred">Lectura de Hausy</span></span>';
+        note = document.createElement('p'); box.append(note);
+        target.querySelector('.pc-foot').before(box); // below the facts, so street and price never move
+        if (!reduced()) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        return note;
+      };
+      const split = (t) => {
+        const rest = t.slice(prefix);
+        const i = rest.indexOf('. ');
+        return i < 0 ? [rest.replace(/\.$/, ''), ''] : [rest.slice(0, i), rest.slice(i + 2)];
+      };
+      return { targets: [span, body], content: split };
+    },
+  };
+
+  const silencio = {
+    key: 'silencio', entrance: 'count', pacer: paragraphs, writer: plainWriter,
+    render: () => page({ hausyTurn: `<li class="turn-hausy" data-msg aria-busy="true"><span class="who">Hausy</span><div class="reading"></div><p class="elapsed" aria-hidden="true">0,0 s</p></li>` }),
+    readingEl: (s) => s.querySelector('[data-msg] .reading'),
+    onBlock(el) { if (!reduced()) el.animate([{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 200, easing: EASE_OUT }); },
+    start(ctx) {
+      const el = ctx.msg.querySelector('.elapsed');
+      const id = setInterval(() => { el.textContent = `${((performance.now() - ctx.t0) / 1000).toFixed(1).replace('.', ',')} s`; }, 100);
+      this._stop = () => clearInterval(id);
+      ctx.timers.push(id);
+    },
+    onComplete(ctx) { this._stop(); ctx.msg.querySelector('.elapsed').textContent = `Respondió en ${((performance.now() - ctx.t0) / 1000).toFixed(1).replace('.', ',')} s`; },
+  };
+
+  function setupFor(cfg) {
+    return (stage) => {
+      wireRefs(stage);
+      const stop = run(stage, cfg);
+      return () => { stop(); cfg._ro && cfg._ro.disconnect(); cfg._stop && cfg._stop(); };
+    };
+  }
+
+  Proto.start({
+    title: 'Respuesta en vivo',
+    replay: true,
+    variants: [
+      { name: 'Pasos', axis: 'Pasos verificables · historia de progreso · drenaje rAF · wave', render: pasos.render, setup: setupFor(pasos) },
+      { name: 'Resumen', axis: 'Resumen arriba · layout · palabra a palabra · lead', render: resumen.render, setup: setupFor(resumen) },
+      { name: 'Notas', axis: 'Anotación en la tarjeta · modelo de interacción · máscara de línea · morph', render: notas.render, setup: setupFor(notas) },
+      { name: 'Silencio', axis: 'Silencioso · contención · por párrafo · count-up', render: silencio.render, setup: setupFor(silencio) },
+    ],
+  });
+})();
+</script>
+</body>
+</html>

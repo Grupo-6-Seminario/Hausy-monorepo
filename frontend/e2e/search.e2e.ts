@@ -35,17 +35,38 @@ const listing = {
   matched: attributes,
 };
 
+// These journeys skipped the Entrevista breve on an earlier visit, so it does
+// not offer itself over them; e2e/situation.e2e.ts covers it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = 'hausy.situation.v1';
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(
+      key,
+      JSON.stringify({ version: 1, data: null, savedAt: null, skippedAt: Date.now() }),
+    );
+  });
+});
+
 async function openSearch(page: Page) {
   await page.goto('/');
   // The server-rendered form can be visible before its handlers are hydrated.
-  await page.waitForFunction(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      '[data-prompt-luminary]',
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector('.query-form') ?? {}).some((key) =>
+      key.startsWith('__reactProps'),
+    ),
+  );
+}
+
+// What this device kept from an earlier visit; the landing shows it and the
+// first search sends it.
+async function declare(page: Page, data: Record<string, string[]>) {
+  await page.addInitScript((declared) => {
+    localStorage.setItem(
+      'hausy.situation.v1',
+      JSON.stringify({ version: 1, data: declared, savedAt: Date.now(), skippedAt: null }),
     );
-    return (
-      canvas?.dataset.ready === 'true' || canvas?.dataset.fallback === 'true'
-    );
-  });
+  }, data);
 }
 
 async function expectNoOverflow(page: Page) {
@@ -85,22 +106,49 @@ test('welcome, shortlist and return to conversation remain usable', async ({
   await expect(
     page.getByRole('heading', { name: 'Humboldt 1900', exact: true }),
   ).toBeVisible();
-  const matched = page.getByRole('region', {
+  const matched = page.getByRole('list', {
     name: 'Coincide con lo que pediste',
   });
-  await expect(matched.getByText('Publicado', { exact: true })).toBeVisible();
-  await expect(matched.getByText('Inferido', { exact: true })).toBeVisible();
+  // Published quotes the ad; an interpretation says it was inferred.
+  await expect(matched.getByText('«Muy luminoso.»')).toBeVisible();
+  await expect(matched.getByText('inferida de')).toBeVisible();
   await expectNoOverflow(page);
   await page.screenshot({
     path: info.outputPath('results.png'),
     animations: 'disabled',
     fullPage: true,
   });
-  await page
-    .getByRole('link', { name: 'Seguir la conversación con Hausy' })
-    .click();
-  await expect(page.getByRole('textbox')).toBeFocused();
+  if (info.project.name === 'mobile') {
+    // The phone docks the composer under the sheet: always in reach.
+    await expect(page.getByRole('textbox')).toBeInViewport();
+  } else {
+    await page
+      .getByRole('link', { name: 'Seguir la conversación con Hausy' })
+      .click();
+    await expect(page.getByRole('textbox')).toBeFocused();
+  }
   expect(errors).toEqual([]);
+});
+
+test('the landing offers example searches only while the empty composer has focus', async ({
+  page,
+}) => {
+  await openSearch(page);
+  const composer = page.getByRole('textbox');
+  const examples = page.getByRole('group', { name: 'Consultas de ejemplo' });
+  await expect(examples).toBeHidden();
+
+  await composer.focus();
+  await expect(examples).toBeVisible();
+  await examples.getByRole('button', { name: 'Home office y Subte D' }).click();
+  await expect(composer).toHaveValue(/cerca del Subte D/);
+  await expect(composer).toBeFocused();
+  await expect(examples).toBeHidden();
+
+  await composer.fill('');
+  await expect(examples).toBeVisible();
+  await composer.blur();
+  await expect(examples).toBeHidden();
 });
 
 test('clarification survives reload and resumes the same search', async ({ page }, info) => {
@@ -141,7 +189,7 @@ test('clarification survives reload and resumes the same search', async ({ page 
   await page.screenshot({ path: info.outputPath('clarified-results.png'), animations: 'disabled', fullPage: true });
 });
 
-test('Contactar records one intent and still opens the publication', async ({
+test('the publication link records one intent and still opens the publication', async ({
   page,
 }, info) => {
   await page.route('**/api/agent', (route) =>
@@ -162,7 +210,7 @@ test('Contactar records one intent and still opens the publication', async ({
   await page.getByRole('textbox').fill('Dos ambientes con luz en Palermo');
   await page.getByRole('search').getByRole('button').click();
 
-  const contact = page.getByRole('link', { name: /Contactar/ });
+  const contact = page.getByRole('link', { name: 'Ver en Zonaprop' });
   await expect(contact).toBeVisible();
   await expect(contact).toHaveAttribute('href', listing.url);
   await page
@@ -276,9 +324,39 @@ function morphLayers(page: Page) {
   );
 }
 
-test('sending glides the composer and the message into the workspace', async ({
+// The CSS animations that start during the next 1.5 s on page elements,
+// by class, with their timing.
+function pageAnimations(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<{ target: string; name: string; duration: number; delay: number }[]>(
+        (resolve) => {
+          const seen = new Map<Animation, { target: string; name: string; duration: number; delay: number }>();
+          const started = performance.now();
+          const look = () => {
+            for (const animation of document.getAnimations()) {
+              const effect = animation.effect as KeyframeEffect | null;
+              if (seen.has(animation) || !(animation instanceof CSSAnimation) || effect?.pseudoElement) continue;
+              const timing = effect?.getTiming();
+              seen.set(animation, {
+                target: (effect?.target as Element | null)?.className.toString() ?? '',
+                name: animation.animationName,
+                duration: Number(timing?.duration),
+                delay: Number(timing?.delay),
+              });
+            }
+            if (performance.now() - started < 1500) requestAnimationFrame(look);
+            else resolve([...seen.values()]);
+          };
+          requestAnimationFrame(look);
+        },
+      ),
+  );
+}
+
+test('sending fades the landing out while the workspace slides in', async ({
   page,
-}) => {
+}, info) => {
   await page.route('**/api/agent', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     await route.fulfill({
@@ -289,13 +367,27 @@ test('sending glides the composer and the message into the workspace', async ({
   await page.getByRole('textbox').fill('Dos ambientes con luz en Palermo');
 
   const layers = morphLayers(page);
+  const animations = pageAnimations(page);
   await page.getByRole('search').getByRole('button').click();
 
-  expect(await layers).toEqual(
+  // Split: only the page cross-fades; nothing travels between the views.
+  const names = await layers;
+  expect(names).toEqual(
     expect.arrayContaining([
-      '::view-transition-group(composer)',
-      '::view-transition-group(sent-message)',
-      '::view-transition-new(results)',
+      '::view-transition-old(root)',
+      '::view-transition-new(root)',
+    ]),
+  );
+  expect(names.filter((name) => !name.includes('(root)'))).toEqual([]);
+  // The panel slides in for 280ms; the results fade in for 200ms after 120ms.
+  // A phone has no panel column: its conversation rises as a sheet instead
+  // (e2e/mobile.e2e.ts).
+  expect(await animations).toEqual(
+    expect.arrayContaining([
+      ...(info.project.name === 'mobile'
+        ? []
+        : [{ target: 'conversation-surface', name: 'split-panel', duration: 280, delay: 0 }]),
+      { target: 'results-section', name: 'fade-in', duration: 200, delay: 120 },
     ]),
   );
   await expect(
@@ -433,21 +525,19 @@ test('eligibility sections, the zero-results line and the declared qualification
     route.fulfill({ json: { facts: factsFixture } }),
   );
 
+  await declare(page, {
+    guarantee: ['propietaria'],
+    income_band: ['2000000-3000000'],
+  });
   await openSearch(page);
-  // The micro-interview opens with the page.
-  await page.getByLabel('Garantía propietaria').check();
-  await page
-    .getByLabel('Ingresos mensuales')
-    .selectOption({ label: '$2.000.000 a $3.000.000' });
-  await page.getByRole('button', { name: 'Usar estos datos' }).click();
   await page.getByRole('textbox').fill('Alquiler en Palermo');
   await page.getByRole('search').getByRole('button').click();
 
   await expect(
-    page.getByRole('heading', { name: 'Calificás', exact: true }),
+    page.getByRole('heading', { name: /^Calificás · \d+$/ }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'Calificás con condiciones' }),
+    page.getByRole('heading', { name: /^Con condiciones · \d+$/ }),
   ).toBeVisible();
   await expect(
     page.getByText(/ver cuáles permite la propietaria/),
@@ -465,24 +555,22 @@ test('eligibility sections, the zero-results line and the declared qualification
     ),
   ).toBeVisible();
   const meaning = page.getByText(
-    'Cumplís lo publicado, pero una parte depende de la inmobiliaria o de tu ingreso exacto.',
+    'Una parte la decide la inmobiliaria o tu ingreso exacto',
   );
   await expect(meaning).toBeHidden();
-  await page.getByText('¿Qué significa?').nth(1).click();
+  await page.getByLabel('Qué significa Con condiciones').click();
   await expect(meaning).toBeVisible();
   // The keyboard opens it too.
-  await page.getByText('¿Qué significa?').first().focus();
+  await page.getByLabel('Qué significa Calificás').focus();
   await page.keyboard.press('Enter');
   await expect(
-    page.getByText('Cumplís todo lo que el aviso publica como requisito.'),
+    page.getByText('Cumplís todo lo que pide el aviso'),
   ).toBeVisible();
   await expect(
     page.getByText('Si conseguís seguro de caución, vuelven 14 propiedades.'),
   ).toBeVisible();
   await expect(
-    page.getByText('garantía propietaria · $2.000.000 a $3.000.000', {
-      exact: true,
-    }),
+    page.getByText('Garantía propietaria · $2M a $3M', { exact: true }),
   ).toBeVisible();
   expect(bodies.at(-1)?.qualification).toEqual({
     guarantee: ['propietaria'],
@@ -496,12 +584,22 @@ test('eligibility sections, the zero-results line and the declared qualification
   });
 
   // Found in review: editing the form without searching again changed the
-  // reason under a verdict the new answers were never assessed against.
+  // reason under a verdict the new answers were never assessed against. Now
+  // an edit searches again, and the verdicts follow what the backend assessed.
   await page.getByRole('button', { name: 'Editar' }).click();
-  await page
-    .getByLabel('Ingresos mensuales')
-    .selectOption({ label: '$1.000.000 a $2.000.000' });
-  await page.getByRole('button', { name: 'Usar estos datos' }).click();
+  const interview = page.getByRole('dialog');
+  await expect(
+    interview.getByRole('button', { name: 'Propietaria' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await interview.getByRole('button', { name: 'Seguro de caución' }).click();
+  await expect(interview.getByText('2 de 4')).toBeVisible();
+  await interview.getByRole('button', { name: 'Listo' }).click();
+  await expect(interview).toBeHidden();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies.at(-1)?.qualification).toEqual({
+    guarantee: ['caucion'],
+    income_band: ['2000000-3000000'],
+  });
   await expect(
     page.getByText(
       'Pide ingresos de $2.478.000. Tu banda llega a $3.000.000: depende de tu monto exacto.',
@@ -538,9 +636,8 @@ test('an empty result names the listings eligibility hid and what would bring th
     route.fulfill({ json: { facts: factsFixture } }),
   );
 
+  await declare(page, { guarantee: ['none'] });
   await openSearch(page);
-  await page.getByLabel('No tengo').check();
-  await page.getByRole('button', { name: 'Usar estos datos' }).click();
   await page.getByRole('textbox').fill('3 ambientes en Palermo hasta 1000 dólares');
   await page.getByRole('search').getByRole('button').click();
 
@@ -559,27 +656,6 @@ test('an empty result names the listings eligibility hid and what would bring th
     fullPage: true,
   });
   expect(errors).toEqual([]);
-});
-
-// A marked single choice can be taken back by clicking it again. The
-// keyboard still picks an answer as before.
-test('a marked answer in the qualification form can be cleared by clicking it', async ({
-  page,
-}) => {
-  await page.route('**/api/eligibility/facts', (route) =>
-    route.fulfill({ json: { facts: factsFixture } }),
-  );
-  await openSearch(page);
-  const documented = page
-    .getByRole('group', { name: '¿Podés comprobar tus ingresos?' })
-    .getByLabel('Sí');
-  await documented.focus();
-  await page.keyboard.press('Space');
-  await expect(documented).toBeChecked();
-  await documented.click();
-  await expect(documented).not.toBeChecked();
-  await documented.click();
-  await expect(documented).toBeChecked();
 });
 
 // Spec 009: when nothing is left, the listings the searcher does not
@@ -631,9 +707,8 @@ test('an empty search opens the listings that do not accept the searcher', async
     route.fulfill({ json: { facts: factsFixture } }),
   );
 
+  await declare(page, { guarantee: ['none'] });
   await openSearch(page);
-  await page.getByLabel('No tengo').check();
-  await page.getByRole('button', { name: 'Usar estos datos' }).click();
   await page
     .getByRole('textbox')
     .fill('Departamento de 3 ambientes en Palermo hasta 1000 dólares');

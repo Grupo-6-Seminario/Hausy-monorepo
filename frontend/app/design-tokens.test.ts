@@ -209,3 +209,56 @@ describe('globals.css and design-tokens.json', () => {
     }
   });
 });
+
+/*
+ * Ventana: the search page (landing and workspace) and the inquiry dialog
+ * re-point the shared tokens, so every rule there inherits the reduced palette.
+ * Ink is the action, orange only marks (logo, focus, signature), green
+ * only means "fits". Aliases live in the light block and follow the theme on
+ * their own; the dark blocks carry the values that differ.
+ */
+const WORKSPACE = ':is(.site-shell, .inquiry-dialog)';
+
+function scopedBlock(selector: string): Map<string, string> {
+  const at = css.indexOf(`${selector} {`);
+  if (at === -1) throw new Error(`no ${selector} block in globals.css`);
+  const found = new Map<string, string>();
+  for (const [, name, value] of braceBlock(
+    css,
+    css.indexOf('{', at),
+  ).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    found.set(name, value.trim());
+  }
+  return found;
+}
+
+describe('Ventana workspace tokens', () => {
+  const light = scopedBlock(WORKSPACE);
+  const systemDark = scopedBlock(
+    `:root:not([data-theme='light']) ${WORKSPACE}`,
+  );
+  const chosenDark = scopedBlock(`:root[data-theme='dark'] ${WORKSPACE}`);
+
+  it('makes ink the action, orange the focus and green the fit', () => {
+    expect(light.get('--foreground')).toBe('#1f2a2e');
+    expect(light.get('--primary')).toBe('var(--foreground)');
+    expect(light.get('--brand-mark')).toBe('#c2522a');
+    expect(light.get('--ring')).toBe('var(--brand-mark)');
+    expect(light.get('--positive')).toBe('#2c6a55');
+    expect(light.get('--signal-evidence')).toBe('var(--positive)');
+    // Missing data is absence, not a second warm color.
+    expect(light.get('--signal-missing')).toBe('var(--muted-foreground)');
+    expect(light.get('--shadow-color')).toBe('transparent');
+  });
+
+  it('declares the dark values once per route, identically', () => {
+    expect(systemDark.size).toBeGreaterThan(0);
+    expect(chosenDark).toEqual(systemDark);
+  });
+
+  it('overrides in dark only what the light block declares', () => {
+    for (const name of systemDark.keys()) {
+      expect(light.has(name), `${name} has no light value`).toBe(true);
+    }
+  });
+});

@@ -9,6 +9,10 @@
     "pstack": {
       "url": "https://github.com/cursor/plugins.git",
       "revision": "ecc249f1e306fc64ddf83c7bed16cacf7c2239db"
+    },
+    "emilkowalski": {
+      "url": "https://github.com/emilkowalski/skills.git",
+      "revision": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c"
     }
   },
   "skills": {
@@ -745,20 +749,201 @@
     },
     "verify": {
       "tracked": ".claude/skills/verify",
-      "sha256": "32b594e248b269295e0efbb4c3d52cce21ccd468e7d2dead8c94c358fbb371d2",
+      "sha256": "171e01edc60c6e12ea300aa1d9372cadc556d2048042751338ae9185dd6ea634",
       "files": {
-        "SKILL.md": "32b594e248b269295e0efbb4c3d52cce21ccd468e7d2dead8c94c358fbb371d2",
-        "features/README.md": "fabd9c01b1cd8d93c92351d61bfdf66a7d811d18b59846d53564e3f144462701",
-        "features/accounts.md": "167b5a2958151bf50b84a810e8819274abf681732af1d1fd99ad836ce9caf1fb",
-        "features/clarification.md": "78f992e46cc5934879296f2dd5266d1c4f67f64568863f3274860fa74e4622cf",
-        "features/contact.md": "4030322eb8d01311d2cf0f346ecd79020a7ab7264e73db2aec0fe1866fa6b05e",
-        "features/eligibility.md": "4c03609bca0189eba87f4ab5f5f87d72f4056a0b81408286aeb2ac7a83ce81ac",
+        "SKILL.md": "171e01edc60c6e12ea300aa1d9372cadc556d2048042751338ae9185dd6ea634",
+        "features/README.md": "d10aa68fd1dcca1bbaf91b7e0e4162a31e6f2dc91924f57cf9b26efdf79f374b",
+        "features/accounts.md": "d0c3430cc6d7b2a1f964e31c58ec33c3311b8ca7f097ab260a56180951d94fdb",
+        "features/clarification.md": "c99fb20c7bb5ffb8d7e20e62bf5537ce38e1625bfc2482899916d87714764435",
+        "features/contact.md": "af90b2c5cb00b93bced19b9b1a8a2d4aaae71dc2911c3e94828e38fe99dde801",
+        "features/eligibility.md": "6741a423b39ae1b9d52c89378079bb3572cdffe57f430ad0030f2d6e696e149b",
+        "features/inquiry.md": "3257a4b4449c72f453e0ba1a5d5f71c9496366e74c8a2d165dca1b4393210943",
         "features/realtor-catalog.md": "d2379e1fce4517200a7c3d0fbe12e3fe5ba779c9044fc3f126f80d89d254de7e",
-        "features/search.md": "63deac204c7f1c24b155a8f6f30d3e7d3ec24e7b3c8e648b707c60d318f45028",
+        "features/search.md": "acc38b8f1432dd2db112575c2b0121478d0013c7420d7cb235b985922fd240ab",
         "features/theme-and-brand.md": "731f7e88fb3e88b42b9b03c049e791d001b1b9acbce91f667410eea9985804f4",
-        "scripts/journey.mjs": "9d594bec4f495bede5b3faf7a866b28715d0a276c6715c1dcc12d0a61c086574",
+        "scripts/journey.mjs": "db2e1f2562a3c879383e9c84e36a2e739a95509cc1912418dcc8e73995e23bee",
         "scripts/stack.mjs": "cbe64aa5d8a495c7bbad97ec3029bc47944f6632f413dd0f68d0aa2d9111e0ec"
       }
+    },
+    "animate": {
+      "repository": "emilkowalski",
+      "path": "skills/animate",
+      "sha256": "4ce49ea635ec175b45552bae070ea07b2d6aa5367047994250c1c095b71c8585",
+      "files": {
+        "RECIPES.md": "129cddcba35dedacd307ef2de7f2c71e6d23efd9c1756dde44168241207581f9",
+        "SKILL.md": "4ce49ea635ec175b45552bae070ea07b2d6aa5367047994250c1c095b71c8585"
+      },
+      "tracked": ".claude/skills/animate"
+    },
+    "animate-expo": {
+      "repository": "emilkowalski",
+      "path": "skills/animate-expo",
+      "sha256": "67e5d2ebe23b3edf52ce9d399532f2ead2bd7eff127919dd1c3bbe489b04dd4d",
+      "files": {
+        "RECIPES.md": "31373774c7eef1d3d9f366b638fa2b722f9c730a98e292cda1aa7df2c2b39a56",
+        "SKILL.md": "67e5d2ebe23b3edf52ce9d399532f2ead2bd7eff127919dd1c3bbe489b04dd4d"
+      },
+      "tracked": ".claude/skills/animate-expo"
+    },
+    "animation-performance": {
+      "repository": "emilkowalski",
+      "path": "skills/animation-performance",
+      "sha256": "6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80",
+      "files": {
+        "SKILL.md": "6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80"
+      },
+      "tracked": ".claude/skills/animation-performance"
+    },
+    "animation-vocabulary": {
+      "repository": "emilkowalski",
+      "path": "skills/animation-vocabulary",
+      "sha256": "42df33f1583483cc441fcd76693b3399148602705d2e9b8a26665d6b1951cd0b",
+      "files": {
+        "SKILL.md": "42df33f1583483cc441fcd76693b3399148602705d2e9b8a26665d6b1951cd0b"
+      },
+      "tracked": ".claude/skills/animation-vocabulary"
+    },
+    "apple-design": {
+      "repository": "emilkowalski",
+      "path": "skills/apple-design",
+      "sha256": "7fbacf928637e136da6d475358d0639667a3637ba772f03f8e815bb4c0b86946",
+      "files": {
+        "SKILL.md": "7fbacf928637e136da6d475358d0639667a3637ba772f03f8e815bb4c0b86946"
+      },
+      "tracked": ".claude/skills/apple-design"
+    },
+    "ask-emil": {
+      "repository": "emilkowalski",
+      "path": "skills/ask-emil",
+      "sha256": "b14d6fec27af1ce59e48c5444520c08abc3ae90e93e1843e19ca382512ac6233",
+      "files": {
+        "SKILL.md": "b14d6fec27af1ce59e48c5444520c08abc3ae90e93e1843e19ca382512ac6233"
+      },
+      "tracked": ".claude/skills/ask-emil"
+    },
+    "ask-sonner": {
+      "repository": "emilkowalski",
+      "path": "skills/ask-sonner",
+      "sha256": "4350ebfef0437875de80cc989059900b21ad621ea09f4709cc2917e7dee82d46",
+      "files": {
+        "API.md": "0e0c44a4a28c5f2ceaefc5fb215bf75febe29166066dd502fc7a47ef390c0593",
+        "SKILL.md": "4350ebfef0437875de80cc989059900b21ad621ea09f4709cc2917e7dee82d46"
+      },
+      "tracked": ".claude/skills/ask-sonner"
+    },
+    "break-ui": {
+      "repository": "emilkowalski",
+      "path": "skills/break-ui",
+      "sha256": "fb126d176f3b6bf7dfe71f2ae6620ab3dd81e6282c672a1801720055addfce18",
+      "files": {
+        "CATALOG.md": "80522dcc81039bf317bce5adcb7b499e9d9da3c98952abb4dfb34ba6c1c32360",
+        "SKILL.md": "fb126d176f3b6bf7dfe71f2ae6620ab3dd81e6282c672a1801720055addfce18"
+      },
+      "tracked": ".claude/skills/break-ui"
+    },
+    "choreograph": {
+      "repository": "emilkowalski",
+      "path": "skills/choreograph",
+      "sha256": "0a6802bb2fd5a3993842d48332b8ab56ae5bab369ffa8700f85f6fcff56b8478",
+      "files": {
+        "RECIPES.md": "c256ff760f42d905b19f97becd2c0caaf40a95b41b49770c973281374c9600cf",
+        "SKILL.md": "0a6802bb2fd5a3993842d48332b8ab56ae5bab369ffa8700f85f6fcff56b8478"
+      },
+      "tracked": ".claude/skills/choreograph"
+    },
+    "emil-design-eng": {
+      "repository": "emilkowalski",
+      "path": "skills/emil-design-eng",
+      "sha256": "cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6",
+      "files": {
+        "SKILL.md": "cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6"
+      },
+      "tracked": ".claude/skills/emil-design-eng"
+    },
+    "find-animation-opportunities": {
+      "repository": "emilkowalski",
+      "path": "skills/find-animation-opportunities",
+      "sha256": "331479e0d867f90d637ef3ef1bdbbd38498d144ab493442afdfbc138abc751b4",
+      "files": {
+        "SKILL.md": "331479e0d867f90d637ef3ef1bdbbd38498d144ab493442afdfbc138abc751b4"
+      },
+      "tracked": ".claude/skills/find-animation-opportunities"
+    },
+    "gestures": {
+      "repository": "emilkowalski",
+      "path": "skills/gestures",
+      "sha256": "1928c86cce924a2a178ddd156ba5ed0f184665a1f95b549724ffb5ae703e994f",
+      "files": {
+        "SKILL.md": "1928c86cce924a2a178ddd156ba5ed0f184665a1f95b549724ffb5ae703e994f"
+      },
+      "tracked": ".claude/skills/gestures"
+    },
+    "improve-animations": {
+      "repository": "emilkowalski",
+      "path": "skills/improve-animations",
+      "sha256": "632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6",
+      "files": {
+        "AUDIT.md": "90312d201cd8ce7dc8add4147570cd47cdb6c901e9980951d9f7b4851b738524",
+        "PLAN-TEMPLATE.md": "e25250c49937e183cca5bc42a057d9f5407a0cacd30d0aad1a4b6d59d7b2a844",
+        "SKILL.md": "632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6"
+      },
+      "tracked": ".claude/skills/improve-animations"
+    },
+    "learn-taste": {
+      "repository": "emilkowalski",
+      "path": "skills/learn-taste",
+      "sha256": "d624b8cd475eec24c5dc3f49b0380b56c8dab8399df11b92d7c9685aa8d4d33e",
+      "files": {
+        "SKILL.md": "d624b8cd475eec24c5dc3f49b0380b56c8dab8399df11b92d7c9685aa8d4d33e"
+      },
+      "tracked": ".claude/skills/learn-taste"
+    },
+    "mobile-native": {
+      "repository": "emilkowalski",
+      "path": "skills/mobile-native",
+      "sha256": "705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968",
+      "files": {
+        "SKILL.md": "705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968"
+      },
+      "tracked": ".claude/skills/mobile-native"
+    },
+    "pick-ui-library": {
+      "repository": "emilkowalski",
+      "path": "skills/pick-ui-library",
+      "sha256": "db10dc6b2a0c340d873f69e35140ceb3c929e15664b33fcacd1ecb25c5574df3",
+      "files": {
+        "SKILL.md": "db10dc6b2a0c340d873f69e35140ceb3c929e15664b33fcacd1ecb25c5574df3"
+      },
+      "tracked": ".claude/skills/pick-ui-library"
+    },
+    "prototype": {
+      "repository": "emilkowalski",
+      "path": "skills/prototype",
+      "sha256": "30def86c5a5a0794a954b2a046d24c847c7129f316d79892abff73d54d79adc0",
+      "files": {
+        "PICKER.md": "6c1d7a8d1f34dbc83a2e2068cd49f42107f1d02fb4e80369bb4e978d1e026b8d",
+        "SKILL.md": "30def86c5a5a0794a954b2a046d24c847c7129f316d79892abff73d54d79adc0"
+      },
+      "tracked": ".claude/skills/prototype"
+    },
+    "remove-animations": {
+      "repository": "emilkowalski",
+      "path": "skills/remove-animations",
+      "sha256": "228d98a3d05637f2ff8fc2d1c2bd88c14783c8c901105cac39a7ae24a4d3e408",
+      "files": {
+        "SKILL.md": "228d98a3d05637f2ff8fc2d1c2bd88c14783c8c901105cac39a7ae24a4d3e408"
+      },
+      "tracked": ".claude/skills/remove-animations"
+    },
+    "review-animations": {
+      "repository": "emilkowalski",
+      "path": "skills/review-animations",
+      "sha256": "9ceb5072ce5d5e51b07efa60817c66d06fc6492b7900b44dff5ff0f8f7bcf188",
+      "files": {
+        "SKILL.md": "9ceb5072ce5d5e51b07efa60817c66d06fc6492b7900b44dff5ff0f8f7bcf188",
+        "STANDARDS.md": "2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e"
+      },
+      "tracked": ".claude/skills/review-animations"
     }
   },
   "removed": [

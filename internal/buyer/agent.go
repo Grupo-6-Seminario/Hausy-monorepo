@@ -75,6 +75,9 @@ type Agent interface {
 	HandleClarification(ctx context.Context, sessionID string, answer ClarificationAnswer, q eligibility.Qualification, events Events) (*TurnResponse, error)
 	// PendingClarification is the session's open question, or nil.
 	PendingClarification(sessionID string) *clarification.Question
+	// HandleRemoval takes requirements off the session's search, or with
+	// restore puts withdrawn ones back, and searches again without a model.
+	HandleRemoval(ctx context.Context, sessionID string, items []Requirement, restore bool, q eligibility.Qualification, events Events) (*TurnResponse, error)
 }
 
 // Events lets a caller watch a turn while it runs, so the searcher sees the
@@ -105,6 +108,7 @@ type session struct {
 	resolvedSources map[string]bool
 	declinedFacts   map[string]bool
 	confirmed       []clarification.Effect
+	withdrawn       []withdrawal
 }
 
 // Option configures an Agent at construction.

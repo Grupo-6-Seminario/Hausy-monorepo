@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primera búsqueda</title>
+<link rel="stylesheet" href="../shared/hausy.css">
+<link rel="stylesheet" href="../shared/picker.css">
+<style>
+/* ---------- Workspace + card primitives (same in streaming-reply.html) ---------- */
+.app { min-height: 100dvh; }
+.h-actions .btn { min-height: 36px; font-size: 14px; }
+@media (max-width: 720px) { .hide-sm { display: none; } }
+.view { position: relative; }
+.ws { display: grid; grid-template-columns: 400px minmax(0, 1fr); min-height: calc(100dvh - var(--header-height)); background: var(--background); }
+.side { position: sticky; top: var(--header-height); height: calc(100dvh - var(--header-height)); display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--border); }
+.side-scroll { flex: 1; min-height: 0; overflow: auto; padding: 24px 22px; }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.side-head h2 { font-size: 26px; }
+.link { padding: 0; border: 0; background: none; color: var(--primary); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.convo { display: grid; gap: 18px; margin: 20px -22px 0; padding: 16px 22px 0; border-top: 1px solid var(--border); list-style: none; }
+.who { font: 500 11px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); }
+.turn-user { display: grid; justify-items: end; gap: 6px; }
+.bubble { max-width: 88%; padding: 12px 14px; border-radius: 16px 16px 4px 16px; background: var(--secondary); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.dock { padding: 12px 16px 16px; border-top: 1px solid var(--border); }
+.dock-label { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.ws-composer { display: grid; gap: 8px; padding: 12px 12px 10px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
+.ws-composer textarea, .l-composer textarea { width: 100%; padding: 0; border: 0; background: transparent; resize: none; outline: none; line-height: 1.5; }
+.ws-composer textarea { min-height: 48px; font-size: 16px; }
+.ws-composer .row, .l-composer .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.ws-composer:focus-within, .l-composer:focus-within { border-color: var(--ring); }
+.results { min-width: 0; padding: 28px clamp(16px, 3vw, 48px) 140px; }
+.res-title { font-size: clamp(30px, 3.4vw, 44px); }
+.res-sub { margin-top: 6px; color: var(--muted-foreground); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--muted-foreground); }
+.situation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; padding: 10px 12px 10px 18px; }
+.situation b { color: var(--primary); font-size: 14px; }
+.situation .pill { padding: 5px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.situation .btn { margin-left: auto; min-height: 34px; }
+.cards { display: grid; gap: 16px; margin: 22px 0 0; padding: 0; list-style: none; }
+.pcard { position: relative; display: grid; gap: 12px; padding: 20px 24px; }
+.pcard[data-featured] { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.pcard::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 0 2px var(--primary); opacity: 0; transition: opacity 150ms ease; pointer-events: none; }
+.pcard.is-hl::after { opacity: 1; }
+.pcard:focus-visible { outline: none; }
+.pcard:focus-visible::after { opacity: 1; }
+.pc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pc-feat { padding: 4px 10px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 12px; font-weight: 500; }
+.pc-rank { margin-left: auto; padding: 4px 7px; border-radius: 6px; background: var(--secondary); font: 500 12px/1 var(--font-mono); }
+.pc-reason { font-size: 14px; color: var(--muted-foreground); }
+.pc-sum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; }
+.pc-street { min-width: 0; font-size: 21px; overflow-wrap: anywhere; }
+.pc-price { text-align: right; }
+.pc-price .price { font-size: 21px; }
+.pc-price .small { font-size: 13px; color: var(--muted-foreground); }
+.pc-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pc-metrics li { padding: 4px 10px; border-radius: 8px; background: var(--secondary); font-size: 13px; }
+.pc-facts { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.fact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.fact q { color: var(--muted-foreground); overflow-wrap: anywhere; }
+.pc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pc-foot .small { font-size: 13px; color: var(--muted-foreground); }
+.pc-foot .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.skel { gap: 14px; }
+.bar { height: 12px; border-radius: 999px; background: color-mix(in srgb, var(--muted-foreground) 14%, var(--card)); }
+.skel .r { display: flex; justify-content: space-between; gap: 16px; }
+.readout { position: fixed; right: 12px; bottom: 72px; z-index: 30; max-width: calc(100vw - 24px); padding: 6px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-glass); color: var(--muted-foreground); font: 500 11px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
+.readout b { color: var(--foreground); font-weight: 500; }
+@media (max-width: 600px) { .readout { font-size: 10px; } .readout .more { display: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 860px) {
+  .ws { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked: search context, then results, then a compact composer pinned to the bottom. */
+  .side { display: contents; }
+  .side-scroll { order: 0; overflow: visible; padding: 20px 16px; border-bottom: 1px solid var(--border); }
+  .results { order: 1; }
+  .dock { order: 2; position: sticky; bottom: 0; z-index: 10; padding: 10px 12px; background: var(--surface-glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .dock-label, .ws-composer .hint { display: none; }
+  .ws-composer { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 8px 8px 8px 14px; }
+  .convo { margin-inline: -16px; padding-inline: 16px; }
+  .results { padding-top: 22px; }
+  .pcard { padding: 16px; }
+  .pc-price { text-align: left; }
+}
+
+/* ---------- Landing ---------- */
+.landing { max-width: 760px; margin: 0 auto; padding: clamp(40px, 11vh, 120px) 16px 96px; text-align: center; background: var(--background); }
+.landing .eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--primary); }
+.landing .eyebrow::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--brand-mark); }
+.landing h1 { margin-top: 20px; font-size: clamp(38px, 6.4vw, 76px); letter-spacing: -0.02em; }
+.landing h1 em { color: var(--primary); }
+.landing .sub { max-width: 30em; margin: 18px auto 0; color: var(--muted-foreground); font-size: clamp(16px, 1.6vw, 19px); }
+.l-composer { display: grid; gap: 12px; margin-top: 36px; padding: 18px 16px 14px 20px; border: 1px solid var(--border); border-radius: 22px; background: var(--card); text-align: left; box-shadow: 0 24px 60px -28px color-mix(in srgb, var(--primary) 40%, transparent); }
+.l-composer textarea { min-height: 76px; font-size: 17px; field-sizing: content; }
+.l-composer .btn-primary { min-height: 46px; padding: 0 22px; }
+.try { margin-top: 28px; }
+.try .chips { justify-content: center; margin-top: 10px; }
+.try .chip { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .try .chip:hover { border-color: var(--input); } }
+@media (max-width: 480px) { .l-composer .hint { display: none; } .l-composer .row { justify-content: flex-end; } }
+
+/* ---------- Carry (View Transitions) ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 150ms; animation-timing-function: ease-out; }
+::view-transition-group(carry-composer), ::view-transition-group(carry-query) { animation-duration: 320ms; animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+::view-transition-old(carry-composer), ::view-transition-new(carry-composer) { animation-duration: 160ms; animation-timing-function: ease-out; }
+::view-transition-group(root) { animation-duration: 150ms; }
+/* The text keeps its size while it travels; the two wrappings barely overlap so the swap doesn't read as doubled text. */
+::view-transition-old(carry-query), ::view-transition-new(carry-query) { inline-size: auto; block-size: auto; }
+::view-transition-old(carry-query) { animation: carry-out 100ms ease-out both; }
+::view-transition-new(carry-query) { animation: carry-in 180ms ease-out 80ms both; }
+@keyframes carry-out { to { opacity: 0; } }
+@keyframes carry-in { from { opacity: 0; } }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../shared/data.js"></script>
+<script src="../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  const EASE_IN_OUT = 'cubic-bezier(0.77, 0, 0.175, 1)';
+  const CARDS_AT = 900; // simulated network: shortlist arrives 900 ms after Buscar
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const forceFallback = new URLSearchParams(location.search).has('novt');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const PROV = { published: 'Publicado', inferred: 'Inferido', missing: 'Falta' };
+
+  const header = () => `
+    <header class="h-header">
+      <a class="h-logo" href="#" aria-label="Hausy, inicio">hausy</a>
+      <div class="h-actions"><button class="btn hide-sm">Soy inmobiliaria</button><button class="btn">Ingresar</button></div>
+    </header>`;
+
+  const landing = () => `
+    <section class="landing" data-view="landing">
+      <p class="eyebrow">Alquileres en CABA</p>
+      <h1>Encontrá dónde <em>podés</em> alquilar.</h1>
+      <p class="sub">Contá qué buscás. Te mostramos primero los avisos que aceptan tu garantía.</p>
+      <form class="l-composer">
+        <label class="sr-only" for="q">Qué buscás</label>
+        <textarea id="q" rows="2">${esc(H.query)}</textarea>
+        <div class="row"><span class="hint">Enter para buscar</span><button class="btn btn-primary" type="submit">Buscar <span aria-hidden="true">→</span></button></div>
+      </form>
+      <div class="try"><p class="muted">Probá con</p><div class="chips"><button type="button" class="chip">2 amb en Palermo, con luz</button><button type="button" class="chip">Monoambiente cerca del subte B</button></div></div>
+    </section>`;
+
+  const skeleton = () => `
+    <li><div class="card pcard skel" aria-hidden="true">
+      <div class="r"><div class="bar" style="width:36%"></div><div class="bar" style="width:8%"></div></div>
+      <div class="r"><div class="bar" style="width:52%;height:18px"></div><div class="bar" style="width:20%;height:18px"></div></div>
+      <div class="bar" style="width:40%"></div>
+      <div class="bar" style="width:100%;height:40px;border-radius:12px"></div>
+      <div class="r"><div class="bar" style="width:30%"></div><div class="bar" style="width:26%;height:36px"></div></div>
+    </div></li>`;
+
+  const card = (l) => {
+    const facts = l.matches.map((m) => `<div class="fact"><span>${esc(m.label)}</span><span class="prov" data-prov="${m.prov}">${PROV[m.prov]}</span>${m.quote ? `<q>${esc(m.quote)}</q>` : ''}</div>`)
+      .concat(l.unknowns.map((u) => `<div class="fact"><span>${esc(u.label)}</span><span class="prov" data-prov="missing">Falta</span><span class="muted">${esc(u.note)}</span></div>`)).join('');
+    const metrics = [`${l.amb} amb`, `${l.dorm} dorm`, l.banos ? `${l.banos} baño${l.banos > 1 ? 's' : ''}` : null, `${l.m2} m²`].filter(Boolean);
+    return `
+    <li><article class="card pcard" id="card-${l.rank}" tabindex="-1" ${l.featured ? 'data-featured' : ''} aria-label="#${l.rank} ${esc(l.street)}">
+      <div class="pc-head"><span class="badge" data-signal="${H.verdictSignal[l.verdict]}">${l.conditionLabel || H.verdictLabel[l.verdict]}</span>${l.featured ? '<span class="pc-feat">Destacada por Hausy</span>' : ''}<span class="pc-rank">#${l.rank}</span></div>
+      <p class="pc-reason">${esc(l.reason)}</p>
+      <div class="pc-sum"><h3 class="pc-street">${esc(l.street)}${l.area ? `, ${esc(l.area)}` : ''}</h3>
+        <div class="pc-price"><span class="price">${l.price}</span> <span class="muted">/ mes</span>${l.approxArs ? `<div class="small">${l.approxArs}</div>` : ''}${l.expensas ? `<div class="small">+ ${l.expensas} expensas</div>` : ''}</div></div>
+      <ul class="pc-metrics">${metrics.map((m) => `<li>${m}</li>`).join('')}</ul>
+      <div class="pc-facts">${facts}</div>
+      <div class="pc-foot"><span class="small">Publicado en ${l.source} · ${esc(l.agency)}</span><div class="btns"><button class="btn btn-primary">Contactar</button><button class="btn">Ver publicación</button></div></div>
+    </article></li>`;
+  };
+
+  const workspace = () => `
+    <div class="ws" data-view="workspace">
+      <aside class="side" aria-label="Tu búsqueda">
+        <div class="side-scroll">
+          <div class="side-head" data-fade><h2>Tu búsqueda</h2><button class="link" data-act="reset">Empezar de nuevo</button></div>
+          <div class="chips" data-fade>${H.criteria.map((c) => `<span class="chip">${c}</span>`).join('')}</div>
+          <ol class="convo">
+            <li class="turn-user"><span class="who" data-fade>Vos</span><p class="bubble">${esc(H.query)}</p></li>
+          </ol>
+        </div>
+        <div class="dock">
+          <p class="dock-label" data-fade>Sumá a tu búsqueda</p>
+          <form class="ws-composer"><label class="sr-only" for="q2">Sumá a tu búsqueda</label><textarea id="q2" rows="2" placeholder="Sumá algo: “que tenga balcón”, “priorizá el silencio”…"></textarea>
+            <div class="row"><span class="hint">Enter para sumar</span><button class="btn btn-primary" type="submit">Sumar</button></div></form>
+        </div>
+      </aside>
+      <section class="results" aria-label="Resultados" aria-busy="true" data-fade>
+        <h2 class="res-title">Tu selección</h2>
+        <p class="res-sub">Ordenadas por si podés alquilarlas</p>
+        <div class="legend">Origen del dato: <span class="prov" data-prov="published">Publicado</span><span class="prov" data-prov="inferred">Inferido</span><span class="prov" data-prov="missing">Falta</span></div>
+        <div class="card situation"><b>Tu situación</b><span class="pill">${H.situation.summary}</span><button class="btn">Editar</button></div>
+        <ol class="cards" aria-live="off">${skeleton() + skeleton() + skeleton()}</ol>
+        <p class="sr-only" aria-live="polite" data-announce></p>
+      </section>
+    </div>`;
+
+  const page = () => `<div class="app">${header()}<div class="view" data-viewport>${landing()}</div><div class="readout" aria-hidden="true">Tocá <b>Buscar</b> · hoy: 716 ms + ~1,3 s</div></div>`;
+
+  // ---------- Timing ----------
+  const stageEl = () => document.getElementById('stage');
+  function liveAnims() {
+    const stage = stageEl();
+    return document.getAnimations().filter((a) => {
+      const t = a.effect && a.effect.target;
+      if (!t || !(t === document.documentElement || stage.contains(t))) return false;
+      const timing = a.effect.getComputedTiming();
+      return timing.iterations !== Infinity && a.playState !== 'finished';
+    });
+  }
+  const settle = () => Promise.allSettled(liveAnims().map((a) => a.finished));
+  const fmt = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(2).replace('.', ',')} s` : `${Math.round(ms)} ms`);
+
+  // ---------- Results entrance (one style for all four variants) ----------
+  function landCards(root, t0, readout, label) {
+    const landedAt = performance.now();
+    const list = root.querySelector('.cards');
+    list.innerHTML = H.listings.map(card).join('');
+    root.querySelector('.res-title').textContent = `${H.stats.shown} propiedades seleccionadas`;
+    root.querySelector('.res-sub').textContent = `Hausy destaca 3 · ordenadas por si podés alquilarlas`;
+    root.querySelector('.results').setAttribute('aria-busy', 'false');
+    root.querySelector('[data-announce]').textContent = `${H.stats.shown} propiedades seleccionadas.`;
+    const delays = [0, 40, 70, 90];
+    [...list.querySelectorAll('.pcard')].forEach((el, i) => {
+      // Only the first four are in view; the rest arrive with the fourth.
+      const kf = reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
+      el.animate(kf, { duration: reduced() ? 200 : 240, delay: reduced() ? 0 : delays[Math.min(i, 3)], easing: EASE_OUT, fill: 'backwards' });
+    });
+    settle().then(() => {
+      const total = performance.now() - t0;
+      window.__timing.settled = Math.round(total);
+      window.__timing.cardsEntrance = Math.round(performance.now() - landedAt);
+      readout.innerHTML = `${label} · Transición <b>${fmt(window.__timing.transition)}</b> · Asentado <b>${fmt(total)}</b><span class="more"><br>tarjetas llegan a ${CARDS_AT} ms (simulado) y entran en ${fmt(window.__timing.cardsEntrance)} · hoy: 716 ms + ~1,3 s</span>`;
+    });
+  }
+
+  // ---------- Variants ----------
+  const fade = (el, from, to, duration, delay = 0) => el.animate([{ opacity: from }, { opacity: to }], { duration, delay, easing: 'ease-out', fill: 'both' });
+
+  // Takes the landing out of flow so the workspace lays out at its final position while the landing fades.
+  function popOut(old) {
+    old.style.cssText += ';position:absolute;inset:0 0 auto 0;z-index:0;pointer-events:none';
+    return old;
+  }
+
+  const strategies = {
+    // Crossfade only: used by Instant and by every variant under reduced motion.
+    crossfade(view, ms) {
+      const old = popOut(view.firstElementChild);
+      view.insertAdjacentHTML('beforeend', workspace());
+      const ws = view.lastElementChild;
+      fade(old, 1, 0, ms).finished.then(() => old.remove());
+      fade(ws, 0, 1, ms);
+      return { ws };
+    },
+    carry(view) {
+      const old = view.firstElementChild;
+      const lc = old.querySelector('.l-composer');
+      const ta = old.querySelector('textarea');
+      if (document.startViewTransition && !forceFallback) {
+        lc.style.viewTransitionName = 'carry-composer';
+        ta.style.viewTransitionName = 'carry-query';
+        let ws;
+        const vt = document.startViewTransition(() => {
+          old.remove();
+          view.insertAdjacentHTML('beforeend', workspace());
+          ws = view.lastElementChild;
+          ws.querySelector('.ws-composer').style.viewTransitionName = 'carry-composer';
+          ws.querySelector('.bubble').style.viewTransitionName = 'carry-query';
+        });
+        vt.finished.finally(() => {
+          // Names only live for the transition, so a later swap can't pick up stale pairs.
+          ws?.querySelectorAll('[style*="view-transition-name"]').forEach((el) => (el.style.viewTransitionName = ''));
+        });
+        return { vt, getWs: () => ws };
+      }
+      // FLIP fallback: same pairs, same 320 ms curve, the rest fades in 150 ms.
+      const first = { comp: lc.getBoundingClientRect(), q: ta.getBoundingClientRect() };
+      popOut(old);
+      lc.style.visibility = 'hidden';
+      view.insertAdjacentHTML('beforeend', workspace());
+      const ws = view.lastElementChild;
+      const comp = ws.querySelector('.ws-composer');
+      const bubble = ws.querySelector('.bubble');
+      const flip = (el, a, b, scale) => {
+        const dx = a.left - b.left, dy = a.top - b.top;
+        const t = scale ? `translate(${dx}px, ${dy}px) scale(${a.width / b.width}, ${a.height / b.height})` : `translate(${dx}px, ${dy}px)`;
+        el.style.transformOrigin = 'top left';
+        el.animate([{ transform: t }, { transform: 'none' }], { duration: 320, easing: EASE_OUT });
+      };
+      flip(comp, first.comp, comp.getBoundingClientRect(), true);
+      flip(bubble, first.q, bubble.getBoundingClientRect(), false);
+      fade(old, 1, 0, 150).finished.then(() => old.remove());
+      ws.querySelectorAll('[data-fade]').forEach((el) => fade(el, 0, 1, 150));
+      return { ws };
+    },
+    split(view) {
+      const old = popOut(view.firstElementChild);
+      view.insertAdjacentHTML('beforeend', workspace());
+      const ws = view.lastElementChild;
+      fade(old, 1, 0, 120).finished.then(() => old.remove());
+      // The panel's two boxes, not .side itself: on mobile .side is display: contents and has no box to move.
+      ws.querySelectorAll('.side-scroll, .dock').forEach((el) => el.animate([{ opacity: 0, transform: 'translateX(-24px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE_OUT, fill: 'backwards' }));
+      ws.querySelector('.results').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 120, easing: 'ease-out', fill: 'backwards' });
+      return { ws };
+    },
+    ink(view, btn) {
+      const old = popOut(view.firstElementChild);
+      view.insertAdjacentHTML('beforeend', workspace());
+      const ws = view.lastElementChild;
+      ws.style.position = 'relative';
+      ws.style.zIndex = '1';
+      const b = btn.getBoundingClientRect(), w = ws.getBoundingClientRect();
+      const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+      const at = `at ${Math.round(cx - w.left)}px ${Math.round(cy - w.top)}px`;
+      // circle(150%) of a tall workspace covers the viewport in the first ~40% of the run, so the
+      // end radius is the farthest visible corner: all 450 ms are spent where the eye is.
+      const r = Math.ceil(Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy - w.top, innerHeight - cy)));
+      ws.animate([{ clipPath: `circle(0px ${at})` }, { clipPath: `circle(${r}px ${at})` }], { duration: 450, easing: EASE_IN_OUT })
+        .finished.then(() => old.remove());
+      return { ws };
+    },
+  };
+
+  function variant(key, name) {
+    return (stage) => {
+      const view = stage.querySelector('[data-viewport]');
+      const readout = stage.querySelector('.readout');
+      const timers = [];
+      let vtRef = null;
+      let inkUsed = false; // once per session (per mount here; ↻ starts a new session)
+
+      async function go(btn) {
+        const t0 = performance.now();
+        window.__timing = { variant: key, transition: null, settled: null };
+        let mode = key;
+        if (reduced()) mode = 'reduced';
+        else if (key === 'ink' && inkUsed) mode = 'instant';
+        if (key === 'ink') inkUsed = true;
+        let res;
+        if (mode === 'reduced') res = strategies.crossfade(view, 150);
+        else if (mode === 'instant') res = strategies.crossfade(view, 120);
+        else res = strategies[key](view, btn);
+        if (res.vt) { vtRef = res.vt; await res.vt.ready.catch(() => {}); }
+        await new Promise(requestAnimationFrame);
+        const ws = res.ws || res.getWs();
+        const label = mode === 'reduced' ? `${name} (movimiento reducido)` : mode !== key ? `${name} → instantáneo (2.ª búsqueda)` : name;
+        await (res.vt ? res.vt.finished.catch(() => {}) : settle());
+        window.__timing.transition = Math.round(performance.now() - t0);
+        readout.innerHTML = `${label} · Transición <b>${fmt(window.__timing.transition)}</b> · esperando tarjetas…`;
+        const wait = Math.max(0, CARDS_AT - (performance.now() - t0));
+        timers.push(setTimeout(() => ws.isConnected && landCards(ws, t0, readout, label), wait));
+      }
+
+      stage.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const f = e.target;
+        if (f.classList.contains('l-composer')) go(f.querySelector('button[type=submit]'));
+      });
+      stage.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'q') { e.preventDefault(); e.target.form.requestSubmit(); }
+      });
+      stage.addEventListener('click', (e) => {
+        if (e.target.closest('[data-act="reset"]')) {
+          timers.forEach(clearTimeout);
+          view.innerHTML = landing(); // a reset is instant; it isn't the moment being judged
+          readout.innerHTML = key === 'ink' ? 'Nueva búsqueda: Ink-drop ya se usó en esta sesión' : 'Tocá <b>Buscar</b> · hoy: 716 ms + ~1,3 s';
+        }
+      });
+      return () => { timers.forEach(clearTimeout); vtRef?.skipTransition?.(); };
+    };
+  }
+
+  Proto.start({
+    title: 'Landing → resultados',
+    replay: true,
+    variants: [
+      { name: 'Carry', axis: 'Elemento compartido: viajan composer y burbuja, 320 ms', render: page, setup: variant('carry', 'Carry') },
+      { name: 'Split', axis: 'Deslizamiento espacial: panel 24 px en 280 ms', render: page, setup: variant('split', 'Split') },
+      { name: 'Ink-drop', axis: 'Personalidad, una vez por sesión: círculo desde Buscar, 450 ms', render: page, setup: variant('ink', 'Ink-drop') },
+      { name: 'Instant', axis: 'Línea base de velocidad: crossfade 120 ms', render: page, setup: variant('instant', 'Instant') },
+    ],
+  });
+})();
+</script>
+</body>
+</html>

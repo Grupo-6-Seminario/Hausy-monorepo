@@ -6,6 +6,7 @@
 // stores the inquiry once.
 
 import type { Inquiry } from './agency';
+import { criteria } from './listing-labels';
 import type { Qualification, Requirement } from './types';
 
 export interface InquiryContact {
@@ -72,13 +73,13 @@ export function sendInquiry(
   });
 }
 
-// What the searcher is looking for, as the "Tu búsqueda" chips name it, minus
-// their budget: an inquiry never tells the agency how much they would pay.
+// What the searcher is looking for, as the "Tu búsqueda" chips name it
+// (merged bounds included), minus their budget: an inquiry never tells the
+// agency how much they would pay.
 const budget = new Set(['min_price', 'max_price', 'max_expenses']);
 
-export function searchingPhrases(
-  requirements: Requirement[],
-  label: (requirement: Requirement) => string,
-): string[] {
-  return requirements.filter(({ type }) => !budget.has(type)).map(label);
+export function searchingPhrases(requirements: Requirement[]): string[] {
+  return criteria(requirements.filter(({ type }) => !budget.has(type))).map(
+    (chip) => chip.label,
+  );
 }

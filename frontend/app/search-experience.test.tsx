@@ -1,6 +1,5 @@
 import {
   act,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -12,6 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Listing } from '@/lib/types';
 import { SearchExperience } from './components/search-experience';
 import { withFacts } from '@/lib/eligibility-facts.fixture';
+import {
+  clearSituation,
+  loadSituation,
+  saveSituation,
+  skipSituation,
+} from '@/lib/situation-storage';
 
 const sampleListing: Listing = {
   id: 101,
@@ -37,7 +42,14 @@ const sampleListing: Listing = {
 };
 sampleListing.matched = sampleListing.attributes;
 
-beforeEach(() => window.sessionStorage.clear());
+beforeEach(() => {
+  window.sessionStorage.clear();
+  // A page keeps its situation in memory when storage is unavailable, as it
+  // is here; each test is a fresh page. These journeys skipped the interview
+  // on an earlier visit; 'the situation' starts from nothing.
+  clearSituation();
+  skipSituation();
+});
 
 afterEach(() => {
   Reflect.deleteProperty(document, 'modelContext');
@@ -55,13 +67,40 @@ function installStorage(initial: Record<string, string> = {}) {
   });
 }
 
+// Answers every turn the way the backend does, echoing the qualification the
+// request carried as the one the verdicts used.
+function echoTurns() {
+  return vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body: unknown = JSON.parse(
+      typeof init?.body === 'string' ? init.body : '{}',
+    );
+    const qualification =
+      typeof body === 'object' && body !== null && 'qualification' in body
+        ? body.qualification
+        : {};
+    return Response.json({
+      reply: 'Respuesta del agente.',
+      listings: [
+        { ...sampleListing, rank: 1, eligibility: { state: 'eligible' } },
+      ],
+      qualification,
+    });
+  });
+}
+
+function sentBodies(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls
+    .filter(([url]) => url === '/api/agent')
+    .map(([, init]) => JSON.parse(String(init.body)));
+}
+
 // The composer's own submit: the closing call to action shares its name.
 // jsdom gives <search> no landmark role, so the form is reached via its field.
 function composerSubmit() {
   const form = screen
     .getByRole('textbox', { name: /qué estás buscando/i })
     .closest('form') as HTMLFormElement;
-  return within(form).getByRole('button', { name: /empezar búsqueda/i });
+  return within(form).getByRole('button', { name: 'Buscar' });
 }
 
 describe('SearchExperience', () => {
@@ -73,29 +112,7 @@ describe('SearchExperience', () => {
     expect(document.body).not.toHaveTextContent(previousCompanyName);
   });
 
-  it('lights header controls where the pointer rests, without React state', () => {
-    render(<SearchExperience />);
-    const signIn = screen.getByRole('link', { name: 'Ingresar' });
-    signIn.getBoundingClientRect = () => new DOMRect(100, 20, 84, 42);
-
-    fireEvent.pointerOver(signIn, {
-      pointerType: 'mouse',
-      clientX: 130,
-      clientY: 30,
-    });
-    expect(signIn.style.getPropertyValue('--glow-x')).toBe('30px');
-    expect(signIn.style.getPropertyValue('--glow-y')).toBe('10px');
-
-    fireEvent.pointerMove(signIn, {
-      pointerType: 'mouse',
-      clientX: 170,
-      clientY: 52,
-    });
-    expect(signIn.style.getPropertyValue('--glow-x')).toBe('70px');
-    expect(signIn.style.getPropertyValue('--glow-y')).toBe('32px');
-  });
-
-  it('makes the prompt the primary action with a green luminary canvas beneath it', () => {
+  it('makes the prompt the primary action with the luminary canvas beneath it', () => {
     render(<SearchExperience />);
 
     const textbox = screen.getByRole('textbox', {
@@ -143,6 +160,8 @@ describe('SearchExperience', () => {
     const log = await screen.findByRole('log', {
       name: /conversación con Hausy/i,
     });
+    // The reply reveals a few characters per frame; wait for its last line.
+    await within(log).findByText('El aviso no publica orientación.');
     const explanation = within(log).getByRole('region', {
       name: /explicación de Hausy/i,
     });
@@ -150,9 +169,16 @@ describe('SearchExperience', () => {
       within(explanation).getByRole('heading', { name: 'Por qué las elegí' }),
     ).toBeVisible();
     expect(within(explanation).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(explanation).getByText('#1 Humboldt 1900')).toBeVisible();
+    expect(
+      within(explanation).getByRole('button', { name: 'Ver la propiedad #1' }),
+    ).toBeVisible();
     expect(within(explanation).queryByText(/\*\*/)).toBeNull();
-    expect(screen.getByText('Destacada por Hausy')).toBeVisible();
+    // "#1" in the reply names a card the page can reach by its rank.
+    expect(document.getElementById('propiedad-1')).toHaveTextContent(
+      'Humboldt 1900',
+    );
+    // The workspace drops the composer's GPU wash.
+    expect(document.querySelector('[data-prompt-luminary]')).toBeNull();
   });
 
   it('keeps an empty query in place and explains what is missing', async () => {
@@ -167,11 +193,11 @@ describe('SearchExperience', () => {
     expect(screen.getByRole('textbox')).toHaveFocus();
   });
 
-  it('opens the workspace as one animated change before asking Hausy, and animates a follow-up as a turn', async () => {
+  it('opens the workspace as one animated change before asking Hausy, and sends a follow-up without one', async () => {
     const user = userEvent.setup();
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(
+      .mockImplementation(async () =>
         Response.json({ reply: 'Respuesta del agente.', listings: [] }),
       );
     vi.stubGlobal('fetch', withFacts(fetchMock));
@@ -206,7 +232,7 @@ describe('SearchExperience', () => {
       );
       expect(
         screen.getByRole('heading', {
-          name: 'Primero, a qué podés acceder. Después, cuál te gusta.',
+          name: 'Encontrá dónde podés alquilar',
         }),
       ).toBeVisible();
       expect(fetchMock).not.toHaveBeenCalled();
@@ -222,10 +248,10 @@ describe('SearchExperience', () => {
       );
       await screen.findByText('Respuesta del agente.');
 
-      // A follow-up joins the conversation in place instead.
+      // A follow-up is frequent: it joins the conversation with a short fade
+      // of its own, not a page-wide transition.
       await user.type(screen.getByRole('textbox'), 'Con balcón{Enter}');
-      expect(document.documentElement).toHaveAttribute('data-morphing', 'turn');
-      await act(async () => captureOldView());
+      expect(startViewTransition).toHaveBeenCalledOnce();
       expect(screen.getByText('Con balcón')).toBeVisible();
     } finally {
       Reflect.deleteProperty(document, 'startViewTransition');
@@ -233,7 +259,7 @@ describe('SearchExperience', () => {
     }
   });
 
-  it('opens with the qualification questions and prefills a signed-in profile', async () => {
+  it('prefills the landing situation from a signed-in profile', async () => {
     installStorage({ hausy_signed_in: '1' });
     const fetchMock = vi
       .fn()
@@ -241,10 +267,8 @@ describe('SearchExperience', () => {
     vi.stubGlobal('fetch', withFacts(fetchMock));
     render(<SearchExperience />);
 
-    expect(await screen.findByLabelText('Garantía propietaria')).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByLabelText('Seguro de caución')).toBeChecked(),
-    );
+    expect(await screen.findByText('Caución')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/me/qualification',
       expect.anything(),
@@ -253,37 +277,26 @@ describe('SearchExperience', () => {
 
   it('shows the qualification in use and lets the user edit it', async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn().mockResolvedValue(
-      Response.json({
-        reply: 'Respuesta del agente.',
-        listings: [
-          { ...sampleListing, rank: 1, eligibility: { state: 'eligible' } },
-        ],
-      }),
-    );
-    vi.stubGlobal('fetch', withFacts(fetchMock));
+    saveSituation({
+      guarantee: ['propietaria'],
+      income_band: ['2000000-3000000'],
+    });
+    vi.stubGlobal('fetch', withFacts(echoTurns()));
     render(<SearchExperience />);
 
-    await user.click(await screen.findByLabelText('Garantía propietaria'));
-    await user.selectOptions(
-      screen.getByLabelText('Ingresos mensuales'),
-      '2000000-3000000',
-    );
-    await user.click(screen.getByRole('button', { name: 'Usar estos datos' }));
     await user.type(screen.getByRole('textbox'), 'Alquiler en Palermo{Enter}');
 
     expect(
-      await screen.findByText(
-        /^garantía propietaria · \$2\.000\.000 a \$3\.000\.000$/i,
-      ),
+      await screen.findByText('Garantía propietaria · $2M a $3M'),
     ).toBeVisible();
-    expect(screen.queryByLabelText('Garantía propietaria')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Editar' }));
-    // The panel opens beside the results with what was already declared.
-    expect(screen.getByLabelText('Garantía propietaria')).toBeChecked();
-    expect(screen.getByLabelText('Ingresos mensuales')).toHaveValue(
-      '2000000-3000000',
-    );
+    // The interview starts from what was already declared.
+    const interview = screen.getByRole('dialog', {
+      name: '¿Qué garantía tenés?',
+    });
+    expect(
+      within(interview).getByRole('button', { name: 'Propietaria' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 
   // Seen in the app: the chips showed the backend field ("max price 1000
@@ -299,6 +312,7 @@ describe('SearchExperience', () => {
           requirements: [
             { type: 'max_price', value: '1000 USD' },
             { type: 'min_rooms', value: '3' },
+            { type: 'max_rooms', value: '3' },
             { type: 'neighborhood', value: 'villa_crespo' },
             { type: 'operation', value: 'alquiler' },
             { type: 'amenity', value: 'cochera' },
@@ -316,13 +330,12 @@ describe('SearchExperience', () => {
     });
     expect(
       within(criteria)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
     ).toEqual([
       'Hasta USD 1.000',
-      'Desde 3 ambientes',
+      '3 ambientes',
       'Villa Crespo',
-      'Alquiler',
       'Con cochera',
       'Sin contrafrente',
     ]);
@@ -462,7 +475,9 @@ describe('SearchExperience', () => {
       screen.getByText('Quiero vivir en Palermo con mucha luz'),
     ).toBeVisible();
     expect(
-      screen.getByText('Encontré una opción que prioriza luz y silencio.'),
+      await screen.findByText(
+        'Encontré una opción que prioriza luz y silencio.',
+      ),
     ).toBeVisible();
     expect(composer).toHaveValue('');
     expect(composer).toHaveFocus();
@@ -496,7 +511,7 @@ describe('SearchExperience', () => {
     await user.type(composer, '¿Y si priorizamos silencio?{Enter}');
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Consultando el inventario y comparando tus prioridades',
+      'Buscando en avisos de CABA',
     );
     expect(document.querySelector('[data-prompt-stage]')).toHaveAttribute(
       'data-active',
@@ -625,7 +640,7 @@ it.each(['json', 'stream', 'clarification'])(
       await user.click(await screen.findByRole('radio', { name: 'Seguro de caución' }));
       await user.click(screen.getByRole('button', { name: 'Continuar búsqueda' }));
     }
-    await user.click(await screen.findByRole('button', { name: 'Enviar consulta' }));
+    await user.click(await screen.findByRole('button', { name: 'Consultar' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/listings/101/inquiries/preview', expect.anything()));
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/listings/101/inquiries/preview');
     const body = call?.[1]?.body;
@@ -633,3 +648,823 @@ it.each(['json', 'stream', 'clarification'])(
     expect(JSON.parse(body).qualification).toEqual({ guarantee: ['caucion'] });
   },
 );
+
+// A streamed turn the test writes one NDJSON event at a time.
+function streamedTurn() {
+  const encoder = new TextEncoder();
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      stream = controller;
+    },
+  });
+  return {
+    response: new Response(body, {
+      headers: { 'Content-Type': 'application/x-ndjson' },
+    }),
+    push: (event: object) =>
+      act(async () =>
+        stream.enqueue(encoder.encode(JSON.stringify(event) + '\n')),
+      ),
+    end: () => act(async () => stream.close()),
+  };
+}
+
+// Animation frames the test runs by hand.
+function manualFrames() {
+  const queue = new Map<number, FrameRequestCallback>();
+  let next = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    queue.set(++next, callback);
+    return next;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => queue.delete(id));
+  return {
+    run(count = 1) {
+      for (let i = 0; i < count; i++) {
+        const due = [...queue.values()];
+        queue.clear();
+        act(() => due.forEach((callback) => callback(performance.now())));
+      }
+    },
+  };
+}
+
+const twoRoomsInPalermo = [
+  { type: 'neighborhood', value: 'palermo' },
+  { type: 'min_rooms', value: '2' },
+  { type: 'max_rooms', value: '2' },
+  { type: 'operation', value: 'alquiler' },
+];
+
+describe('the conversation while a turn streams', () => {
+  it('keeps the same reply node when the turn completes, and drains the text by frames', async () => {
+    const user = userEvent.setup();
+    const frames = manualFrames();
+    const turn = streamedTurn();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(vi.fn().mockResolvedValueOnce(turn.response)),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Dos ambientes{Enter}');
+
+    const log = await screen.findByRole('log');
+    await turn.push({
+      type: 'results',
+      listings: [{ ...sampleListing, rank: 1 }],
+      requirements: twoRoomsInPalermo,
+    });
+    const streamed = '0123456789'.repeat(10);
+    await turn.push({ type: 'reply', delta: streamed });
+    const reply = () =>
+      within(log).getByRole('region', { name: 'Explicación de Hausy' });
+
+    // A buffer of 100 shows 10, then ceil(90 / 10) = 9, then 9 more.
+    frames.run();
+    expect(reply().textContent).toBe(streamed.slice(0, 10));
+    frames.run();
+    expect(reply().textContent).toBe(streamed.slice(0, 19));
+    frames.run();
+    expect(reply().textContent).toBe(streamed.slice(0, 28));
+
+    const item = log.lastElementChild;
+    const itemClass = item?.className;
+    const final = `${streamed} y la cierro.`;
+    await turn.push({
+      type: 'done',
+      reply: final,
+      listings: [{ ...sampleListing, rank: 1 }],
+      requirements: twoRoomsInPalermo,
+    });
+    await turn.end();
+
+    // Completing the turn continues the drain where it was: no jump back.
+    expect(final.startsWith(reply().textContent ?? '')).toBe(true);
+    frames.run(40);
+    expect(reply().textContent).toBe(final);
+    // The same element, with the same classes: nothing remounts or replays.
+    expect(log.lastElementChild).toBe(item);
+    expect(item?.className).toBe(itemClass);
+    expect(item).toBeInTheDocument();
+  });
+
+  it('shows one progress indicator built from what the stream reports', async () => {
+    const user = userEvent.setup();
+    const turn = streamedTurn();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(vi.fn().mockResolvedValueOnce(turn.response)),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Dos ambientes{Enter}');
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /^Buscando en avisos de CABA$/,
+    );
+
+    await turn.push({
+      type: 'results',
+      listings: [{ ...sampleListing, rank: 1 }],
+      requirements: twoRoomsInPalermo,
+      hidden_ineligible: 5,
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Entendí: Palermo · 2 ambientes1 aviso · 5 no aceptan tu situación',
+      ),
+    );
+
+    await turn.push({ type: 'reply', delta: 'El #1 queda en Palermo.' });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByText(/Consultando el inventario/)).toBeNull();
+  });
+
+  it('leaves out the refused count when nothing was refused', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi.fn().mockResolvedValue(
+          Response.json({
+            reply: 'Una opción.',
+            listings: [{ ...sampleListing, rank: 1 }],
+            requirements: [{ type: 'neighborhood', value: 'palermo' }],
+          }),
+        ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+
+    expect(await screen.findByText('1 aviso')).toBeVisible();
+    expect(screen.getByText('Entendí: Palermo')).toBeVisible();
+  });
+
+  it('scrolls to and highlights the card a "#N" names', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi.fn().mockResolvedValue(
+          Response.json({
+            reply: 'El #1 queda en Palermo.',
+            listings: [{ ...sampleListing, rank: 1 }],
+          }),
+        ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Ver la propiedad #1' }),
+    );
+
+    const card = document.getElementById('propiedad-1');
+    expect(scrollIntoView.mock.contexts).toEqual([card]);
+    expect(card).toHaveAttribute('data-highlighted');
+    await waitFor(() => expect(card).not.toHaveAttribute('data-highlighted'));
+  });
+});
+
+describe('editable criteria', () => {
+  const light = { type: 'natural_light', value: 'high' };
+  const palermo = { type: 'neighborhood', value: 'palermo' };
+  const minRooms = { type: 'min_rooms', value: '2' };
+  const maxRooms = { type: 'max_rooms', value: '2' };
+
+  // The first turn returns the chips; the next ones wait for the test.
+  function conversation() {
+    const later: ((response: Response) => void)[] = [];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          reply: 'Primera selección.',
+          listings: [{ ...sampleListing, rank: 1 }],
+          requirements: [palermo, light, minRooms, maxRooms],
+        }),
+      )
+      .mockImplementation(
+        () => new Promise<Response>((resolve) => later.push(resolve)),
+      );
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    const sent = () => sentBodies(fetchMock).at(-1);
+    const answer = (requirements: object[], reply = 'Listo.') =>
+      act(async () =>
+        later.shift()?.(
+          Response.json({
+            reply,
+            listings: [{ ...sampleListing, rank: 1 }],
+            requirements,
+          }),
+        ),
+      );
+    const fail = (status: number) =>
+      act(async () =>
+        later.shift()?.(
+          Response.json(
+            { error: 'Esa condición ya no está en la búsqueda.', code: 'stale' },
+            { status },
+          ),
+        ),
+      );
+    return { sent, answer, fail };
+  }
+
+  async function searched(user: ReturnType<typeof userEvent.setup>) {
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo con luz{Enter}');
+    await screen.findByText('Primera selección.');
+  }
+
+  it('removes a chip by its requirements, dims the list meanwhile and undoes with restore', async () => {
+    const user = userEvent.setup();
+    const { sent, answer } = conversation();
+    await searched(user);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Quitar Luz natural: alta' }),
+    );
+
+    expect(sent()).toEqual({
+      session_id: expect.stringMatching(/^browser-/),
+      remove: [light],
+      qualification: {},
+    });
+    const log = screen.getByRole('log');
+    expect(
+      within(log).getByText('Quito la condición «Luz natural: alta»'),
+    ).toBeVisible();
+    expect(within(log).getByText(/enviado desde el chip/)).toBeVisible();
+    // The list stays, dimmed and busy; the chip leaves at once.
+    const results = screen.getByRole('region', { name: 'Análisis y resultados' });
+    expect(results).toHaveAttribute('aria-busy', 'true');
+    expect(within(results).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Actualizando…',
+    );
+    expect(within(results).getByText('Humboldt 1900')).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Quitar Luz natural: alta' }),
+    ).toBeNull();
+
+    await answer([palermo, minRooms, maxRooms], 'Saqué esa condición. Ahora hay 4 avisos.');
+    await screen.findByText('Saqué esa condición. Ahora hay 4 avisos.');
+    expect(results).toHaveAttribute('aria-busy', 'false');
+    expect(screen.queryByText('No pude sacarlo')).toBeNull();
+
+    await user.click(within(log).getByRole('button', { name: 'Deshacer' }));
+    expect(sent()).toMatchObject({ restore: [light] });
+    expect(sent()).not.toHaveProperty('message');
+    expect(within(log).getByText('Vuelvo a sumar «Luz natural: alta»')).toBeVisible();
+
+    await answer([palermo, light, minRooms, maxRooms], 'Volví a sumar esa condición. Ahora hay 2 avisos.');
+    await screen.findByText('Volví a sumar esa condición. Ahora hay 2 avisos.');
+    expect(
+      screen.getByRole('button', { name: 'Quitar Luz natural: alta' }),
+    ).toBeVisible();
+    // Nothing is left to undo once it is back.
+    expect(within(log).queryByRole('button', { name: 'Deshacer' })).toBeNull();
+  });
+
+  it('removes both bounds of a merged range chip', async () => {
+    const user = userEvent.setup();
+    const { sent } = conversation();
+    await searched(user);
+
+    await user.click(screen.getByRole('button', { name: 'Quitar 2 ambientes' }));
+
+    expect(sent()).toMatchObject({ remove: [minRooms, maxRooms] });
+  });
+
+  it('says so and keeps the chip when Hausy refuses the removal', async () => {
+    const user = userEvent.setup();
+    const { fail } = conversation();
+    await searched(user);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Quitar Luz natural: alta' }),
+    );
+    await fail(409);
+
+    expect(await screen.findByText('No pude sacarlo')).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Quitar Luz natural: alta' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
+    // The composer stays the searcher's own.
+    expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+});
+
+describe('failures and clarifications', () => {
+  it('explains a network failure in Spanish and retries the same message', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        Response.json({ reply: 'Ahora sí.', listings: [sampleListing] }),
+      );
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Busco en Palermo{Enter}');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No pudimos buscar. Probá de nuevo',
+    );
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByText('Ahora sí.')).toBeVisible();
+    const messages = fetchMock.mock.calls
+      .filter(([url]) => url === '/api/agent')
+      .map(([, init]) => JSON.parse(init.body).message);
+    expect(messages).toEqual(['Busco en Palermo', 'Busco en Palermo']);
+  });
+
+  it('shows the request in the conversation while a clarification answer runs', async () => {
+    const user = userEvent.setup();
+    let finish!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValueOnce(
+            Response.json({
+              clarification: {
+                id: 'q1',
+                request: 'Busco dos habitaciones en Palermo',
+                source: 'dos habitaciones',
+                prompt: '¿Ambientes o dormitorios?',
+                kind: 'search',
+                choices: [{ id: 'dormitorios', label: 'Dos dormitorios' }],
+              },
+            }),
+          )
+          .mockReturnValueOnce(
+            new Promise<Response>((resolve) => (finish = resolve)),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(
+      screen.getByRole('textbox'),
+      'Busco dos habitaciones en Palermo{Enter}',
+    );
+    await user.click(await screen.findByRole('radio', { name: 'Dos dormitorios' }));
+    await user.click(screen.getByRole('button', { name: 'Continuar búsqueda' }));
+
+    const log = await screen.findByRole('log');
+    expect(
+      within(log).getByText('Busco dos habitaciones en Palermo'),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: '¿Ambientes o dormitorios?' }),
+    ).toBeNull();
+
+    await act(async () =>
+      finish(Response.json({ reply: 'Dos dormitorios, entonces.', listings: [] })),
+    );
+    expect(await screen.findByText('Dos dormitorios, entonces.')).toBeVisible();
+  });
+});
+
+describe('the situation', () => {
+  beforeEach(() => clearSituation());
+
+  async function search(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByRole('textbox'), 'Alquiler en Palermo{Enter}');
+    await screen.findByText('Respuesta del agente.');
+  }
+
+  it('offers the Entrevista breve once, then searches again with the answers', async () => {
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await search(user);
+
+    const interview = await screen.findByRole('dialog', {
+      name: '¿Qué garantía tenés?',
+    });
+    expect(within(interview).getByText('1 de 4')).toBeVisible();
+    expect(within(interview).getByRole('heading')).toHaveFocus();
+    await user.click(
+      within(interview).getByRole('button', { name: 'Seguro de caución' }),
+    );
+    // Each answer moves on by itself.
+    await within(interview).findByRole('heading', {
+      name: '¿Podés comprobar ingresos?',
+    });
+    await user.click(within(interview).getByRole('button', { name: 'Sí' }));
+    await within(interview).findByRole('heading', {
+      name: '¿Cuánto ganás por mes?',
+    });
+    await user.click(
+      within(interview).getByRole('button', { name: '$2M a $3M' }),
+    );
+    await within(interview).findByRole('heading', { name: '¿Tenés mascotas?' });
+    expect(within(interview).getByText('4 de 4')).toBeVisible();
+    await user.click(within(interview).getByRole('button', { name: 'Perro' }));
+
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
+    expect(sentBodies(fetchMock)[1]).toMatchObject({
+      message: 'Alquiler en Palermo',
+      qualification: {
+        guarantee: ['caucion'],
+        income_documented: ['yes'],
+        income_band: ['2000000-3000000'],
+        pets: ['dog'],
+      },
+    });
+    expect(
+      await screen.findByText(
+        'Caución · ingresos comprobables · perro · $2M a $3M',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // The same message went again; the log says why.
+    expect(screen.getByText('de nuevo, con tu situación')).toBeVisible();
+    expect(loadSituation().data).toEqual({
+      guarantee: ['caucion'],
+      income_documented: ['yes'],
+      income_band: ['2000000-3000000'],
+      pets: ['dog'],
+    });
+  });
+
+  it('declares it on the landing from one line, before the first search', async () => {
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Sumá tu garantía e ingresos' }),
+    );
+    const interview = screen.getByRole('dialog', {
+      name: '¿Qué garantía tenés?',
+    });
+    await user.click(
+      within(interview).getByRole('button', { name: 'Seguro de caución' }),
+    );
+    await within(interview).findByRole('heading', {
+      name: '¿Podés comprobar ingresos?',
+    });
+    await user.click(within(interview).getByRole('button', { name: 'Sí' }));
+    await within(interview).findByRole('heading', {
+      name: '¿Cuánto ganás por mes?',
+    });
+    await user.click(
+      within(interview).getByRole('button', { name: 'Prefiero no decir' }),
+    );
+    await within(interview).findByRole('heading', { name: '¿Tenés mascotas?' });
+    await user.click(within(interview).getByRole('button', { name: 'Perro' }));
+
+    expect(
+      await screen.findByText('Caución · ingresos comprobables · perro'),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/agent', expect.anything());
+
+    await search(user);
+    expect(sentBodies(fetchMock)[0].qualification).toEqual({
+      guarantee: ['caucion'],
+      income_documented: ['yes'],
+      pets: ['dog'],
+    });
+    // Already declared: the results do not offer the interview again.
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps "Saltar" undeclared and does not offer it again', async () => {
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    const first = render(<SearchExperience />);
+    await search(user);
+    const interview = await screen.findByRole('dialog');
+    await user.click(within(interview).getByRole('button', { name: 'Saltar' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Sumá tu garantía e ingresos' }),
+    ).toHaveFocus();
+    expect(sentBodies(fetchMock)).toHaveLength(1);
+    expect(loadSituation()).toEqual({ data: null, skipped: true });
+
+    // Another visit within 30 days searches without it.
+    first.unmount();
+    window.sessionStorage.clear();
+    render(<SearchExperience />);
+    await search(user);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('does not search again when "Listo" changes nothing', async () => {
+    saveSituation({ guarantee: ['caucion'] });
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await search(user);
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Listo' }),
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sentBodies(fetchMock)).toHaveLength(1);
+  });
+
+  it('closes on Escape as "Saltar"', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', withFacts(echoTurns()));
+    render(<SearchExperience />);
+    await search(user);
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(loadSituation().skipped).toBe(true);
+  });
+
+  it('brings back what this device kept, on the landing and in the search', async () => {
+    saveSituation({ guarantee: ['caucion'], pets: ['dog'] });
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+
+    expect(await screen.findByText('Caución · perro')).toBeVisible();
+    await search(user);
+    expect(sentBodies(fetchMock)[0].qualification).toEqual({
+      guarantee: ['caucion'],
+      pets: ['dog'],
+    });
+    expect(screen.getByText('Caución · perro')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('forgets everything on "Borrar mis datos" and searches without it', async () => {
+    saveSituation({ guarantee: ['caucion'] });
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await search(user);
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Borrar mis datos',
+      }),
+    );
+
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
+    expect(sentBodies(fetchMock)[1].qualification).toEqual({});
+    expect(loadSituation().data).toBeNull();
+    expect(
+      await screen.findByRole('button', { name: 'Sumá tu garantía e ingresos' }),
+    ).toBeVisible();
+  });
+
+  // Seen after "Empezar de nuevo": the landing said "Opcional" while the
+  // qualification was still applied.
+  it('shows on the landing the qualification still in use after starting over', async () => {
+    const user = userEvent.setup();
+    saveSituation({ guarantee: ['caucion'] });
+    vi.stubGlobal('fetch', withFacts(echoTurns()));
+    render(<SearchExperience />);
+    await search(user);
+    await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }));
+
+    expect(await screen.findByText('Caución')).toBeVisible();
+    expect(screen.queryByText(/opcional/)).toBeNull();
+  });
+});
+
+// The conversation column on a wide screen is as wide as the reader drags it.
+describe('the conversation column', () => {
+  beforeEach(() => vi.stubGlobal('innerWidth', 1600));
+
+  async function search(user: ReturnType<typeof userEvent.setup>) {
+    vi.stubGlobal('fetch', withFacts(echoTurns()));
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Alquiler en Palermo{Enter}');
+    await screen.findByText('Respuesta del agente.');
+  }
+
+  it('widens from the keyboard up to three eighths of the screen and remembers it', async () => {
+    const user = userEvent.setup();
+    installStorage();
+    await search(user);
+    const handle = screen.getByRole('separator', {
+      name: 'Ancho de la conversación',
+    });
+
+    handle.focus();
+    await user.keyboard('{End}');
+    // 37.5% of 1600px.
+    expect(handle).toHaveAttribute('aria-valuenow', '600');
+    await user.keyboard('{ArrowLeft}');
+    expect(handle).toHaveAttribute('aria-valuenow', '584');
+    await user.keyboard('{Home}');
+    expect(handle).toHaveAttribute('aria-valuenow', '300');
+    expect(localStorage.getItem('hausy.workspace.conversation-width')).toBe('300');
+  });
+
+  it('opens at the width this device kept, within the bounds', async () => {
+    const user = userEvent.setup();
+    installStorage({ 'hausy.workspace.conversation-width': '9000' });
+    await search(user);
+
+    expect(
+      screen.getByRole('separator', { name: 'Ancho de la conversación' }),
+    ).toHaveAttribute('aria-valuenow', '600');
+  });
+
+  it('is not on the landing', () => {
+    render(<SearchExperience />);
+    expect(screen.queryByRole('separator')).toBeNull();
+  });
+});
+
+// Below 640px the results are the page and the conversation is a sheet.
+describe('the phone workspace', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width: 640px'),
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }));
+  });
+
+  function answer(reply: string, count = 1) {
+    return Response.json({
+      reply,
+      listings: Array.from({ length: count }, (_, index) => ({
+        ...sampleListing,
+        id: 101 + index,
+        rank: index + 1,
+      })),
+    });
+  }
+
+  const sheetButton = () =>
+    screen.getByRole('button', { name: /la conversación$/ });
+
+  it('fits the header to a count of the selection and one menu', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal(
+      'fetch',
+      withFacts(vi.fn().mockResolvedValue(answer('Diez opciones.', 10))),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Diez opciones.');
+
+    // A native popover, closed until its button opens it (the e2e opens it);
+    // closed, its items have no accessible names to query by.
+    const button = screen.getByRole('button', { name: 'Menú' });
+    const menu = document.getElementById(
+      button.getAttribute('popovertarget') ?? '',
+    );
+    expect(menu?.tagName).toBe('NAV');
+    expect(menu).toHaveAttribute('popover', 'auto');
+    expect(menu).toHaveAttribute('aria-label', 'Menú');
+    const items = within(menu as HTMLElement);
+    expect(items.getByText('Ingresar')).toHaveAttribute('href', '/ingresar');
+    expect(items.getByText('Soy inmobiliaria')).toHaveAttribute(
+      'href',
+      '/inmobiliaria',
+    );
+    expect(items.getByText('Cómo funciona').tagName).toBe('BUTTON');
+    expect(items.getByText('Tema').tagName).toBe('BUTTON');
+
+    await user.click(sheetButton());
+    await user.click(
+      screen.getByRole('button', { name: 'Ver selección, 10 propiedades' }),
+    );
+    expect(scrollTo).toHaveBeenCalled();
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+  });
+
+  it('cycles the sheet from its button, lowers it on Escape and keeps the hidden part out of reach', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(vi.fn().mockResolvedValue(answer('Una opción en Palermo.'))),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Una opción en Palermo.');
+
+    // At peek only the last line and the composer show.
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+    expect(screen.getByRole('log').closest('[inert]')).not.toBeNull();
+    expect(screen.getByText('Una opción en Palermo.', { selector: '.sheet-status' })).toBeVisible();
+
+    await user.click(sheetButton());
+    expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+    expect(screen.getByRole('log').closest('[inert]')).toBeNull();
+    await user.click(sheetButton());
+    expect(sheetButton()).toHaveAccessibleName('Bajar la conversación');
+    await user.click(sheetButton());
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+
+    await user.click(sheetButton());
+    await user.click(screen.getByRole('textbox'));
+    await user.keyboard('{Escape}');
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  // Seen live: replies open with "## Mi lectura", which says nothing at peek.
+  it('peeks at the first sentence of the reply, not its heading', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValue(
+            answer('## Mi lectura\n#1 Humboldt 1900 prioriza la luz.'),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+
+    expect(
+      await screen.findByText('#1 Humboldt 1900 prioriza la luz.', {
+        selector: '.sheet-status',
+      }),
+    ).toBeVisible();
+  });
+
+  it('lowers the sheet to peek when a "#N" brings its card into view', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal(
+      'fetch',
+      withFacts(vi.fn().mockResolvedValue(answer('El #1 queda en Palermo.'))),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByRole('button', { name: 'Ver la propiedad #1' });
+    await user.click(sheetButton());
+
+    await user.click(screen.getByRole('button', { name: 'Ver la propiedad #1' }));
+
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+    const card = document.getElementById('propiedad-1');
+    expect(scrollIntoView.mock.contexts).toEqual([card]);
+    expect(card).toHaveFocus();
+  });
+
+  it('rises to half once while a follow-up runs, then stays where it is put', async () => {
+    const user = userEvent.setup();
+    let finish: ((response: Response) => void) | undefined;
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValueOnce(answer('Primera selección.'))
+          .mockReturnValueOnce(
+            new Promise<Response>((resolve) => {
+              finish = resolve;
+            }),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    // The first search leaves the results as the page.
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+
+    await user.type(screen.getByRole('textbox'), 'Con balcón{Enter}');
+    expect(await screen.findByText('Buscando en avisos de CABA', { selector: '.sheet-status' })).toBeVisible();
+    expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+
+    await user.keyboard('{Escape}');
+    finish?.(answer('Sumé balcón.'));
+    await screen.findByText('Sumé balcón.', { selector: '.sheet-status' });
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+  });
+});

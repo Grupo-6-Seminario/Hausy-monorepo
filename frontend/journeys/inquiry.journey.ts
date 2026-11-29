@@ -95,31 +95,36 @@ test('A published property accepts the chat qualification and delivers the conse
         continue;
       }
       await expect(card).toBeVisible();
-      await expect(card.locator('.eligibility-badge')).toContainText(
-        example.badge,
-      );
+      // A qualifying card keeps only its named dot; "Calificás" titles its
+      // section. Every other verdict is written on the card.
+      if (example.badge === 'Calificás') {
+        await expect(
+          card.getByRole('img', { name: 'Calificás' }),
+        ).toBeVisible();
+      } else {
+        await expect(card.locator('.verdict')).toContainText(example.badge);
+      }
     }
     const discretionary = searcher
       .getByRole('article')
       .filter({ hasText: `Consulta ${run} A criterio` });
-    await expect(
-      discretionary.getByRole('heading', {
-        name: 'Lo que pide la inmobiliaria',
-      }),
-    ).toBeVisible();
-    await expect(discretionary.locator('q')).toHaveCount(0);
+    // The agency's own words, not quoted as if read from an ad.
+    const asks = discretionary.locator('.card-asks');
+    await expect(asks).toContainText('La inmobiliaria pide:');
+    await expect(asks).not.toContainText('«');
     const card = searcher
       .getByRole('article')
       .filter({ hasText: `Consulta ${run} Caución` });
-    await card.getByRole('button', { name: 'Enviar consulta' }).click();
+    await card.getByRole('button', { name: 'Consultar' }).click();
     const dialog = searcher.getByRole('dialog', {
-      name: `Consulta ${run} Caución`,
+      name: 'Consulta a Inmobiliaria Journeys',
     });
+    await expect(dialog).toContainText(`Consulta ${run} Caución`);
     await expect(
       dialog.getByText('Declaraste: Seguro de caución'),
     ).toBeVisible();
     await expect(dialog.getByText('Cumplís', { exact: true })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).focus();
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).focus();
     for (let i = 0; i < 8; i++) {
       await searcher.keyboard.press('Shift+Tab');
       // A native modal permits browser chrome, but no background page control.
@@ -133,7 +138,7 @@ test('A published property accepts the chat qualification and delivers the conse
         )
         .toBe(true);
     }
-    await dialog.getByLabel('Tu nombre').fill('Ana Journeys');
+    await dialog.getByLabel('Nombre').fill('Ana Journeys');
     await dialog.getByLabel('Email', { exact: true }).fill('ana@journeys.test');
     await dialog
       .getByLabel('Mensaje (opcional)')
@@ -145,7 +150,7 @@ test('A published property accepts the chat qualification and delivers the conse
       .getByRole('button', { name: 'Enviar consulta', exact: true })
       .click();
     await expect(dialog.getByRole('status')).toContainText(
-      'tu consulta le llegó',
+      'Consulta enviada a Inmobiliaria Journeys',
     );
     await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await page.reload();

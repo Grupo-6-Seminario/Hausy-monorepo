@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Square } from 'lucide-react';
+import { ArrowRight, Check, List, Menu, Plus, Square, X } from 'lucide-react';
 import {
   KeyboardEvent,
   useCallback,
@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type {
+  AgentResponse,
   ClarificationQuestion,
   Listing,
   Qualification,
@@ -25,22 +26,32 @@ import {
   parseFacts,
   useEligibilityFacts,
 } from '@/lib/eligibility-facts';
-import { requirementLabel } from '@/lib/listing-labels';
+import { criteria, type Criterion } from '@/lib/listing-labels';
 import { searchingPhrases } from '@/lib/inquiry';
+import { PHONE, useMediaQuery } from '@/lib/media';
 import { readTurn } from '@/lib/read-turn';
-import { cn } from '@/lib/utils';
+import { wasSignedIn } from '@/lib/session-hint';
+import type { Snap } from '@/lib/sheet-snap';
+import {
+  clearSituation,
+  isQualification,
+  loadSituation,
+  saveSituation,
+  skipSituation,
+} from '@/lib/situation-storage';
+import { toggleTheme } from '@/lib/theme';
+import { cn, prefersReducedMotion } from '@/lib/utils';
 import { morph } from '@/lib/view-transition';
 
-import { AgentReply } from './agent-reply';
+import { AgentReply, useDrainedText } from './agent-reply';
 import { BrandLink } from './brand-link';
-import { LandingDiscovery } from './landing-discovery';
-import { usePointerGlow } from './pointer-glow';
-import { PropertyList } from './property-list';
-import {
-  describeQualification,
-  QualificationPanel,
-} from './qualification-panel';
+import { ColumnResizer } from './column-resizer';
+import { ConversationSheet } from './conversation-sheet';
+import { LandingDiscovery, LandingFunnel } from './landing-discovery';
 import { PromptLuminary } from './prompt-luminary';
+import { PropertyList } from './property-list';
+import { QualificationPanel } from './qualification-panel';
+import { SituationInterview, summarizeSituation } from './situation-interview';
 import { ThemeToggle } from './theme-toggle';
 
 // Neighborhoods the committed catalog covers, so an example never starts empty.
@@ -67,20 +78,126 @@ const chatStorageKey = 'hausy-browser-chat';
 const queryStorageKey = 'hausy-browser-query';
 const pendingStorageKey = 'hausy-browser-pending';
 
+// What the stream reported about a turn's search, for its progress lines.
+interface Progress {
+  understood: string[];
+  found: number;
+  refused: number;
+}
+
+// A turn sent from a chip's × (or its "Deshacer", to restore it): the
+// requirements it sends, and whether the backend refused the change.
+interface Removal extends Criterion {
+  restore?: boolean;
+  failed?: boolean;
+}
+
+// One message and its reply. A turn is added pending when it is sent and the
+// same entry completes, so its element is never replaced.
 interface ConversationTurn {
   id: number;
   query: string;
+  // The streamed text while pending; the final reply once done.
   reply: string;
+  pending: boolean;
+  progress?: Progress;
+  removal?: Removal;
+  // Sent again as it was, because the situation changed.
+  situation?: boolean;
 }
 
-function referencedRanks(reply: string): number[] {
-  const ranks = new Set<number>();
+interface SendOptions {
+  returnFocus?: boolean;
+  removal?: Removal;
+  situation?: boolean;
+}
 
-  for (const match of reply.matchAll(/(?:#\s*|rank\s+)(\d+)\b/gi)) {
-    ranks.add(Number(match[1]));
+const failedSearch = 'No pudimos buscar. Probá de nuevo';
+
+const isEmpty = (q: Qualification) => Object.keys(q).length === 0;
+// The same answers, whatever their order.
+const sameQualification = (a: Qualification, b: Qualification) => {
+  const key = (q: Qualification) =>
+    Object.entries(q)
+      .filter(([, values]) => values.length > 0)
+      .map(([fact, values]) => `${fact}=${values.toSorted().join(',')}`)
+      .toSorted()
+      .join(';');
+  return key(a) === key(b);
+};
+
+// A failure the backend explained in its own words; anything else (a dropped
+// connection, an unreadable answer) gets `failedSearch`, never the browser's.
+class TurnFailed extends Error {}
+
+function progressOf(payload: AgentResponse): Progress {
+  return {
+    understood: criteria(payload.requirements ?? []).map((chip) => chip.label),
+    found: payload.listings?.length ?? 0,
+    refused: payload.hidden_ineligible ?? 0,
+  };
+}
+
+function withTurn(
+  turns: ConversationTurn[],
+  id: number,
+  change: (turn: ConversationTurn) => ConversationTurn,
+) {
+  return turns.map((turn) => (turn.id === id ? change(turn) : turn));
+}
+
+// A turn completes with the final reply, which replaces what was streamed.
+function finished(turn: ConversationTurn, payload: AgentResponse) {
+  return {
+    ...turn,
+    pending: false,
+    reply: payload.reply || '',
+    progress: turn.progress ?? progressOf(payload),
+  };
+}
+
+// Brings the card a reply names ("#2") into view and marks it for a moment.
+// From the phone's sheet, which lowers and leaves the reference behind,
+// focus goes to the card.
+function showCard(rank: number, { focus = false } = {}) {
+  const card = document.getElementById(`propiedad-${rank}`);
+  if (!card) return;
+  card.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    block: 'center',
+  });
+  card.setAttribute('data-highlighted', '');
+  window.setTimeout(() => card.removeAttribute('data-highlighted'), 600);
+  if (focus) {
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
   }
+}
 
-  return [...ranks];
+// The lines a turn's progress shows, the current one last.
+function progressLines(progress?: Progress): string[] {
+  if (!progress) return ['Buscando en avisos de CABA'];
+  return [
+    progress.understood.length > 0
+      ? `Entendí: ${progress.understood.join(' · ')}`
+      : null,
+    `${progress.found} ${progress.found === 1 ? 'aviso' : 'avisos'}${
+      progress.refused > 0
+        ? ` · ${progress.refused} ${progress.refused === 1 ? 'no acepta' : 'no aceptan'} tu situación`
+        : ''
+    }`,
+  ].filter((line) => line !== null);
+}
+
+// The reply's first line of text, plain, for the sheet's peek: past its
+// headings ("## Mi lectura") unless there is nothing else.
+function firstLine(reply: string): string {
+  const lines = reply
+    .split('\n')
+    .map((text) => text.trim())
+    .filter((text) => text && !/^-{3,}$/.test(text));
+  const line = lines.find((text) => !/^#+\s/.test(text)) ?? lines[0] ?? '';
+  return line.replace(/^(#+|[-*]|\d+\.)\s+/, '').replaceAll('**', '');
 }
 
 // The page passes the catalog it loaded on the server (the endpoint's body),
@@ -102,6 +219,8 @@ function SearchWorkspace() {
   const factsState = useEligibilityFacts();
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  // The message a failed send can resend with "Reintentar".
+  const [retry, setRetry] = useState<{ query: string } | null>(null);
   const [state, setState] = useState<SearchState>('idle');
   const [listings, setListings] = useState<Listing[]>([]);
   const [requirements, setRequirements] = useState<Requirement[]>([]);
@@ -112,43 +231,57 @@ function SearchWorkspace() {
   // change before the next search, and the cards must not follow it.
   const [searchedQualification, setSearchedQualification] =
     useState<Qualification>({});
-  // The micro-interview opens with the page and folds away once a search runs.
+  // The form a clarification shows before the first results, open until used.
   const [qualificationOpen, setQualificationOpen] = useState(true);
   const [qualification, setQualification] = useState<Qualification>({});
   // Read inside startSearch without re-registering the WebMCP tool.
   const qualificationRef = useRef<Qualification>({});
-  const [recommendedRanks, setRecommendedRanks] = useState<number[]>([]);
+  // The account answered with saved answers, so confirmed ones go back to it.
+  const [signedIn, setSignedIn] = useState(false);
+  // The Entrevista breve; `first` when it offered itself after a search. `n`
+  // starts each opening from the answers declared at that moment.
+  const [interview, setInterview] = useState({
+    open: false,
+    first: false,
+    n: 0,
+  });
+  // It offers itself after the first results of a page, never again.
+  const interviewOfferedRef = useRef(false);
+  const situationLineRef = useRef<HTMLButtonElement>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
-  const [pendingQuery, setPendingQuery] = useState('');
-  // The reply as it streams in, until the turn is done.
-  const [pendingReply, setPendingReply] = useState('');
   const [clarification, setClarification] =
     useState<ClarificationQuestion | null>(null);
   const [selectedChoices, setSelectedChoices] = useState<string[]>([]);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAnswer, setOtherAnswer] = useState('');
+  // Where the phone's conversation sheet rests.
+  const [snap, setSnap] = useState<Snap>('peek');
+  const phone = useMediaQuery(PHONE);
 
   const shellRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const logRef = useRef<HTMLOListElement>(null);
   const requestRef = useRef<AbortController | null>(null);
   // A browser chat survives a reload; a new search explicitly clears it.
   const sessionRef = useRef('');
   const turnIDRef = useRef(0);
   const isWorking = state === 'loading';
   const isWorkspace = hasSearched || isWorking || clarification !== null;
+  const latest = turns.at(-1);
+  const pending = latest?.pending ? latest : undefined;
+  // The clarification card shows until an answer is on its way.
+  const asking = clarification !== null && !pending;
+  // A follow-up keeps the shown list, marked stale until its results arrive.
+  const updating = hasSearched && pending !== undefined && !pending.progress;
+  // With results on the page, a phone moves the conversation to its sheet.
+  const sheetActive = isWorkspace && (hasSearched || pending !== undefined);
+  const sheetOn = phone && sheetActive;
+  const sheetStatus = !latest
+    ? 'Tu búsqueda'
+    : latest.pending && !latest.reply
+      ? (progressLines(latest.progress).at(-1) ?? '')
+      : firstLine(latest.reply);
 
-  usePointerGlow(shellRef);
-
-  useLayoutEffect(() => {
-    const log = logRef.current;
-    const latestTurn = log?.lastElementChild as HTMLElement | null;
-    if (!log || !latestTurn) return;
-    // Move only the history viewport. Start at the new turn so long replies
-    // can be read from the beginning, without jumping the entire page.
-    log.scrollTop = latestTurn.offsetTop;
-  }, [turns.length, pendingQuery]);
 
   useEffect(() => {
     return () => requestRef.current?.abort();
@@ -185,8 +318,96 @@ function SearchWorkspace() {
     return () => controller.abort();
   }, []);
 
+  // The one way the qualification changes: the next request carries it and
+  // this device keeps it, or forgets it once nothing is declared.
+  const applyQualification = useCallback((next: Qualification) => {
+    qualificationRef.current = next;
+    setQualification(next);
+    if (isEmpty(next)) clearSituation();
+    else saveSituation(next);
+  }, []);
+
+  // What this device kept comes back with the page, unless something was
+  // already declared. A signed-in account's answers replace it.
+  useEffect(() => {
+    const { data } = loadSituation();
+    if (data && isEmpty(qualificationRef.current)) {
+      qualificationRef.current = data;
+      setQualification(data);
+      setQualificationOpen(false);
+    }
+    if (!wasSignedIn()) return;
+    const controller = new AbortController();
+    fetch('/api/me/qualification', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const saved: unknown = await response.json();
+        if (!isQualification(saved)) return;
+        setSignedIn(true);
+        if (!isEmpty(saved)) applyQualification(saved);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [applyQualification]);
+
+  // After the first results of a page, with nothing declared here or in the
+  // conversation, the interview offers itself, unless "Saltar" is remembered.
+  const offerInterview = useCallback((payload: AgentResponse) => {
+    if (interviewOfferedRef.current) return;
+    interviewOfferedRef.current = true;
+    if (
+      isEmpty(qualificationRef.current) &&
+      isEmpty(payload.qualification ?? {}) &&
+      !loadSituation().skipped
+    ) {
+      setInterview((current) => ({
+        open: true,
+        first: true,
+        n: current.n + 1,
+      }));
+    }
+  }, []);
+
+  const showResults = useCallback((payload: AgentResponse) => {
+    setListings(payload.listings || []);
+    setRequirements(payload.requirements || []);
+    setRelaxations(payload.relaxations || []);
+    setHiddenIneligible(payload.hidden_ineligible ?? 0);
+    setIneligible(payload.ineligible ?? []);
+    setSearchedQualification(payload.qualification ?? {});
+    setHasSearched(true);
+  }, []);
+
+  // Streams one turn's answer into its entry: the results with their
+  // progress lines, then the reply as it is written.
+  const readInto = useCallback(
+    (id: number, response: Response) =>
+      readTurn(response, {
+        onResults(partial) {
+          showResults(partial);
+          setTurns((current) =>
+            withTurn(current, id, (turn) => ({
+              ...turn,
+              progress: progressOf(partial),
+            })),
+          );
+        },
+        onReply: (delta) =>
+          setTurns((current) =>
+            withTurn(current, id, (turn) => ({
+              ...turn,
+              reply: turn.reply + delta,
+            })),
+          ),
+      }),
+    [showResults],
+  );
+
   const startSearch = useCallback(
-    async (nextQuery: string, returnFocus = false) => {
+    async (
+      nextQuery: string,
+      { returnFocus = false, removal, situation }: SendOptions = {},
+    ) => {
       const normalizedQuery = nextQuery.trim();
       if (!normalizedQuery) {
         setError('Contanos al menos una necesidad o preferencia.');
@@ -198,22 +419,47 @@ function SearchWorkspace() {
       requestRef.current?.abort();
       const controller = new AbortController();
       requestRef.current = controller;
+      const id = ++turnIDRef.current;
+      const dropTurn = () =>
+        setTurns((current) => current.filter((turn) => turn.id !== id));
 
       sessionRef.current ||= `browser-${crypto.randomUUID()}`;
       window.sessionStorage.setItem(chatStorageKey, sessionRef.current);
-      window.sessionStorage.setItem(queryStorageKey, normalizedQuery);
+      if (!removal) {
+        window.sessionStorage.setItem(queryStorageKey, normalizedQuery);
+      }
       try {
-        // The request waits for the new view: its results render into it.
-        // Read from the page: this callback outlives the render it came from.
-        const fromWelcome = shellRef.current?.dataset.view === 'welcome';
-        await morph(fromWelcome ? 'workspace' : 'turn', () => {
+        const send = () => {
           setError('');
+          setRetry(null);
           setState('loading');
           setQualificationOpen(false);
-          setPendingQuery(normalizedQuery);
-          setPendingReply('');
+          setTurns((current) => [
+            ...current,
+            {
+              id,
+              query: normalizedQuery,
+              reply: '',
+              pending: true,
+              removal,
+              situation,
+            },
+          ]);
           setQuery('');
-        });
+          // A follow-up lifts the phone's sheet to half once, so its progress
+          // shows; the reader can lower it again while it runs.
+          if (
+            shellRef.current?.dataset.sheet !== undefined &&
+            window.matchMedia?.(PHONE).matches
+          ) {
+            setSnap((current) => (current === 'peek' ? 'half' : current));
+          }
+        };
+        // Only the landing's exit is a view transition, and the request waits
+        // for it: its results render into the new view. Read from the page:
+        // this callback outlives the render it came from.
+        if (shellRef.current?.dataset.view === 'welcome') await morph(send);
+        else send();
         const sent = qualificationRef.current;
         const response = await fetch('/api/agent', {
           method: 'POST',
@@ -221,66 +467,46 @@ function SearchWorkspace() {
             'Content-Type': 'application/json',
             Accept: 'application/x-ndjson',
           },
+          // A chip's change goes as the requirements themselves, so no model
+          // reinterprets it; the bubble only words it.
           body: JSON.stringify({
             session_id: sessionRef.current,
-            message: normalizedQuery,
+            ...(removal
+              ? {
+                  [removal.restore ? 'restore' : 'remove']:
+                    removal.requirements,
+                }
+              : { message: normalizedQuery }),
             qualification: sent,
           }),
           signal: controller.signal,
         });
-        const payload = await readTurn(response, {
-          onResults(partial) {
-            setListings(partial.listings || []);
-            setRequirements(partial.requirements || []);
-            setRelaxations(partial.relaxations || []);
-            setHiddenIneligible(partial.hidden_ineligible ?? 0);
-            setIneligible(partial.ineligible ?? []);
-            setSearchedQualification(partial.qualification ?? {});
-            setHasSearched(true);
-          },
-          onReply: (delta) => setPendingReply((text) => text + delta),
-        });
+        const payload = await readInto(id, response);
         if (
           !response.ok ||
           (!payload.reply && !payload.listings && !payload.clarification)
         ) {
-          throw new Error(
-            payload.error || 'El agente local no pudo responder.',
-          );
+          throw payload.error ? new TurnFailed(payload.error) : new Error();
         }
 
         if (payload.clarification) {
+          dropTurn();
           setClarification(payload.clarification);
           window.sessionStorage.setItem(pendingStorageKey, '1');
           setSelectedChoices([]);
           setOtherOpen(false);
-          setPendingQuery('');
-          setPendingReply('');
           setState('idle');
           return { status: 'clarification', question: payload.clarification };
         }
 
-        setListings(payload.listings || []);
         window.sessionStorage.removeItem(pendingStorageKey);
-        setRequirements(payload.requirements || []);
-        setRelaxations(payload.relaxations || []);
-        setHiddenIneligible(payload.hidden_ineligible ?? 0);
-        setIneligible(payload.ineligible ?? []);
-        setSearchedQualification(payload.qualification ?? {});
-        setRecommendedRanks(referencedRanks(payload.reply || ''));
-        setHasSearched(true);
-        setTurns((currentTurns) => [
-          ...currentTurns,
-          {
-            id: ++turnIDRef.current,
-            query: normalizedQuery,
-            reply: payload.reply || '',
-          },
-        ]);
-        setPendingQuery('');
-        setPendingReply('');
+        showResults(payload);
+        setTurns((current) =>
+          withTurn(current, id, (turn) => finished(turn, payload)),
+        );
         setState('idle');
         if (returnFocus) inputRef.current?.focus();
+        offerInterview(payload);
 
         return {
           status: 'complete',
@@ -289,14 +515,24 @@ function SearchWorkspace() {
           listings: payload.listings || [],
         };
       } catch (cause) {
+        if (removal && !controller.signal.aborted) {
+          // A refused chip change stays in the log, saying so; the chip is
+          // still there to try again.
+          setTurns((current) =>
+            withTurn(current, id, (turn) => ({
+              ...turn,
+              pending: false,
+              reply: '',
+              removal: { ...removal, failed: true },
+            })),
+          );
+          setState('idle');
+          throw cause;
+        }
+        dropTurn();
         if (controller.signal.aborted) throw cause;
-        const message =
-          cause instanceof Error
-            ? cause.message
-            : 'El agente local no pudo responder.';
-        setError(message);
-        setPendingQuery('');
-        setPendingReply('');
+        setError(cause instanceof TurnFailed ? cause.message : failedSearch);
+        setRetry({ query: normalizedQuery });
         setQuery(normalizedQuery);
         setState('idle');
         if (returnFocus) inputRef.current?.focus();
@@ -305,7 +541,7 @@ function SearchWorkspace() {
         if (requestRef.current === controller) requestRef.current = null;
       }
     },
-    [],
+    [offerInterview, readInto, showResults],
   );
 
   async function answerClarification(answer: {
@@ -316,8 +552,27 @@ function SearchWorkspace() {
   }) {
     if (!clarification || isWorking) return;
     const original = clarification;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    // An answer joins the conversation as the request it clarifies; editing
+    // sends nothing new to read.
+    const id = answer.action === 'edit' ? null : ++turnIDRef.current;
+    const dropTurn = () =>
+      setTurns((current) => current.filter((turn) => turn.id !== id));
     setState('loading');
     setError('');
+    if (id !== null) {
+      setTurns((current) => [
+        ...current,
+        {
+          id,
+          query: original.request || original.source,
+          reply: '',
+          pending: true,
+        },
+      ]);
+    }
     try {
       const sent = qualificationRef.current;
       const response = await fetch('/api/agent', {
@@ -331,66 +586,48 @@ function SearchWorkspace() {
           answer,
           qualification: sent,
         }),
+        signal: controller.signal,
       });
-      const payload = await readTurn(response, {
-        onResults(partial) {
-          setListings(partial.listings || []);
-          setRequirements(partial.requirements || []);
-          setRelaxations(partial.relaxations || []);
-          setHiddenIneligible(partial.hidden_ineligible ?? 0);
-          setIneligible(partial.ineligible ?? []);
-          setSearchedQualification(partial.qualification ?? {});
-          setHasSearched(true);
-        },
-        onReply: (delta) => setPendingReply((text) => text + delta),
-      });
-      if (!response.ok || payload.error)
-        throw new Error(payload.error || 'No pudimos continuar la búsqueda.');
+      const payload =
+        id === null
+          ? await readTurn(response, { onResults() {}, onReply() {} })
+          : await readInto(id, response);
+      if (!response.ok || payload.error) {
+        throw payload.error ? new TurnFailed(payload.error) : new Error();
+      }
       if (answer.action === 'edit') {
         setClarification(null);
         window.sessionStorage.removeItem(pendingStorageKey);
         setQuery(original.request || '');
-        setPendingReply('');
         setState('idle');
         inputRef.current?.focus();
         return;
       }
       if (payload.clarification) {
+        dropTurn();
         setClarification(payload.clarification);
         window.sessionStorage.setItem(pendingStorageKey, '1');
         setSelectedChoices([]);
         setOtherOpen(Boolean(payload.clarification_hint));
         if (!payload.clarification_hint) setOtherAnswer('');
         setError(payload.clarification_hint || '');
-      } else {
+      } else if (id !== null) {
         setClarification(null);
         window.sessionStorage.removeItem(pendingStorageKey);
-        setListings(payload.listings || []);
-        setRequirements(payload.requirements || []);
-        setRelaxations(payload.relaxations || []);
-        setHiddenIneligible(payload.hidden_ineligible ?? 0);
-        setIneligible(payload.ineligible ?? []);
-        setSearchedQualification(payload.qualification ?? {});
-        setRecommendedRanks(referencedRanks(payload.reply || ''));
-        setHasSearched(true);
-        setTurns((current) => [
-          ...current,
-          {
-            id: ++turnIDRef.current,
-            query: original.request || original.source,
-            reply: payload.reply || '',
-          },
-        ]);
+        showResults(payload);
+        setTurns((current) =>
+          withTurn(current, id, (turn) => finished(turn, payload)),
+        );
+        offerInterview(payload);
       }
-      setPendingReply('');
       setState('idle');
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'No pudimos continuar la búsqueda.',
-      );
+      dropTurn();
+      if (controller.signal.aborted) return;
+      setError(cause instanceof TurnFailed ? cause.message : failedSearch);
       setState('idle');
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
     }
   }
 
@@ -436,7 +673,7 @@ function SearchWorkspace() {
   function handleSubmit(event: { preventDefault(): void }) {
     event.preventDefault();
     if (isWorking) return;
-    void startSearch(query, true).catch(() => undefined);
+    void startSearch(query, { returnFocus: true }).catch(() => undefined);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -444,16 +681,41 @@ function SearchWorkspace() {
     if (event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (isWorking) return;
-    void startSearch(query, true).catch(() => undefined);
+    void startSearch(query, { returnFocus: true }).catch(() => undefined);
   }
 
   function stopSearch() {
     requestRef.current?.abort();
-    setQuery(pendingQuery);
-    setPendingQuery('');
-    setPendingReply('');
+    setQuery(pending?.query ?? '');
+    setTurns((current) => current.filter((turn) => !turn.pending));
     setState('idle');
     inputRef.current?.focus();
+  }
+
+  // A chip's × removes its requirements (a merged range chip carries both
+  // bounds). The bubble words it as the backend's conversation does. Focus
+  // moves to a neighbouring chip, or the composer, since this one leaves.
+  function removeCriterion(chip: Criterion, button: HTMLButtonElement) {
+    if (isWorking) return;
+    const item = button.closest('li');
+    const neighbour = (
+      item?.nextElementSibling ?? item?.previousElementSibling
+    )?.querySelector('button');
+    (neighbour ?? inputRef.current)?.focus();
+    void startSearch(`Quito la condición «${chip.label}»`, {
+      removal: { label: chip.label, requirements: chip.requirements },
+    }).catch(() => undefined);
+  }
+
+  function undoRemoval(removal: Removal) {
+    if (isWorking) return;
+    void startSearch(`Vuelvo a sumar «${removal.label}»`, {
+      removal: {
+        label: removal.label,
+        requirements: removal.requirements,
+        restore: true,
+      },
+    }).catch(() => undefined);
   }
 
   // A fresh backend session, so the planner stops reading the earlier search.
@@ -472,12 +734,10 @@ function SearchWorkspace() {
     setHiddenIneligible(0);
     setIneligible([]);
     setSearchedQualification({});
-    setRecommendedRanks([]);
     setHasSearched(false);
-    setPendingQuery('');
-    setPendingReply('');
     setQuery('');
     setError('');
+    setRetry(null);
     setState('idle');
   }
 
@@ -492,26 +752,106 @@ function SearchWorkspace() {
     inputRef.current?.focus();
   }
 
-  // The landing's closing call to action brings the reader back to the prompt.
-  function returnToComposer() {
-    inputRef.current?.scrollIntoView({ block: 'center' });
-    inputRef.current?.focus({ preventScroll: true });
+  // The header's count: the results from the top, the sheet out of the way.
+  function showSelection() {
+    setSnap('peek');
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    });
+  }
+
+  // "Cómo funciona" lives on the landing: from the results it starts over
+  // first; on the landing the menu just closes.
+  function showHowItWorks() {
+    document.getElementById('header-menu')?.hidePopover?.();
+    if (isWorkspace) forgetSearch();
+    requestAnimationFrame(() =>
+      document.getElementById('como-funciona')?.scrollIntoView(),
+    );
+  }
+
+  function referToCard(rank: number) {
+    if (sheetOn) setSnap('peek');
+    showCard(rank, { focus: sheetOn });
+  }
+
+  // A signed-in searcher's confirmed answers also go to their account; if it
+  // refuses them, they stay on this device and the panel says so.
+  function saveToAccount(next: Qualification) {
+    if (!signedIn) return;
+    void fetch('/api/me/qualification', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(next),
+    })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok) setSignedIn(false);
+      });
+  }
+
+  function openInterview() {
+    setInterview((current) => ({ open: true, first: false, n: current.n + 1 }));
+  }
+
+  function closeInterview() {
+    setInterview((current) => ({ ...current, open: false }));
+  }
+
+  // The shown verdicts follow the new situation at once: the last message
+  // goes again with the new qualification. Checked live, a message that only
+  // announced the change made the planner drop the budget and the rooms;
+  // repeating one it already read changes nothing but the qualification.
+  function rerunForSituation() {
+    const last = turns.at(-1)?.query;
+    if (isWorking || !hasSearched || !last) return;
+    void startSearch(last, { situation: true }).catch(() => undefined);
+  }
+
+  function finishInterview(next: Qualification) {
+    // Nothing changed: no new search to pay for.
+    if (sameQualification(next, shownQualification)) {
+      closeInterview();
+      return;
+    }
+    applyQualification(next);
+    saveToAccount(next);
+    closeInterview();
+    rerunForSituation();
+  }
+
+  function skipInterview() {
+    if (interview.first && isEmpty(qualificationRef.current)) skipSituation();
+    closeInterview();
+  }
+
+  function clearSituationData() {
+    applyQualification({});
+    saveToAccount({});
+    closeInterview();
+    rerunForSituation();
   }
 
   const qualificationPanel = (
     <QualificationPanel
-      initial={qualification}
+      value={qualification}
+      onChange={applyQualification}
+      onConfirm={() => saveToAccount(qualificationRef.current)}
+      savedTo={signedIn ? 'account' : 'device'}
       open={qualificationOpen}
       onOpenChange={setQualificationOpen}
-      onChange={(next) => {
-        qualificationRef.current = next;
-        setQualification(next);
-      }}
     />
   );
-  const declared =
+  // The line says what the shown verdicts used: the declared answers plus any
+  // the conversation added. Before results, what the next search sends.
+  const shownQualification = hasSearched
+    ? searchedQualification
+    : qualification;
+  const situation =
     factsState.kind === 'ready'
-      ? describeQualification(qualification, factsState.facts)
+      ? summarizeSituation(shownQualification, factsState.facts)
       : '';
 
   return (
@@ -519,6 +859,7 @@ function SearchWorkspace() {
       ref={shellRef}
       className="site-shell"
       data-view={isWorkspace ? 'workspace' : 'welcome'}
+      data-sheet={sheetActive ? '' : undefined}
     >
       <header className="site-header">
         {/* After a search the logo leads home, which means a fresh start. */}
@@ -526,35 +867,73 @@ function SearchWorkspace() {
           href="#top"
           onClick={isWorkspace ? forgetSearch : undefined}
         />
-        {isWorkspace ? null : (
-          <nav className="header-sections" aria-label="Secciones">
-            <a href="#como-funciona">Cómo funciona</a>
-            <a href="#principios">Principios</a>
-          </nav>
-        )}
         <div className="header-actions">
           <nav className="header-nav" aria-label="Accesos">
+            {isWorkspace ? null : (
+              <a className="results-link header-how" href="#como-funciona">
+                Cómo funciona
+              </a>
+            )}
             {hasSearched ? (
-              <a className="results-link" href="#resultados" data-glow>
+              <a className="results-link" href="#resultados">
                 Ver selección{' '}
                 <span aria-hidden="true">({listings.length})</span>
               </a>
             ) : null}
             {/* Full navigation on purpose: vinext only shims next/link inside Vite, not vitest. */}
             {/* oxlint-disable-next-line next/no-html-link-for-pages */}
-            <a
-              className="results-link header-agency"
-              href="/inmobiliaria"
-              data-glow
-            >
+            <a className="results-link header-agency" href="/inmobiliaria">
               Soy inmobiliaria
             </a>
             {/* oxlint-disable-next-line next/no-html-link-for-pages */}
-            <a className="results-link" href="/ingresar" data-glow>
+            <a className="results-link" href="/ingresar">
               Ingresar
             </a>
           </nav>
           <ThemeToggle />
+          {/* A phone's header: the selection's count, once there is one, and one menu. */}
+          <div className="header-compact">
+            {hasSearched ? (
+              <button
+                type="button"
+                className="header-count"
+                aria-label={`Ver selección, ${listings.length} ${listings.length === 1 ? 'propiedad' : 'propiedades'}`}
+                onClick={showSelection}
+              >
+                <List aria-hidden="true" />
+                {listings.length}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="header-menu-button"
+              aria-label="Menú"
+              popoverTarget="header-menu"
+            >
+              <Menu aria-hidden="true" />
+            </button>
+            <nav
+              id="header-menu"
+              className="header-menu"
+              popover="auto"
+              aria-label="Menú"
+            >
+              {/* oxlint-disable-next-line next/no-html-link-for-pages */}
+              <a href="/ingresar">Ingresar</a>
+              {/* oxlint-disable-next-line next/no-html-link-for-pages */}
+              <a href="/inmobiliaria">Soy inmobiliaria</a>
+              <button type="button" onClick={showHowItWorks}>
+                Cómo funciona
+              </button>
+              {isWorkspace ? (
+                <button type="button" onClick={() => toggleTheme()}>
+                  Tema
+                  <span data-theme-icon="light">Claro</span>
+                  <span data-theme-icon="dark">Oscuro</span>
+                </button>
+              ) : null}
+            </nav>
+          </div>
         </div>
       </header>
 
@@ -565,200 +944,334 @@ function SearchWorkspace() {
           aria-labelledby="experience-title"
           aria-busy={isWorking}
         >
-          <div className="experience-intro">
-            {!isWorkspace ? (
-              <p className="eyebrow">
-                <span className="brand-dot" aria-hidden="true" />
-                Alquileres en CABA
-              </p>
-            ) : null}
-            <h1 id="experience-title">
-              {clarification && !hasSearched ? (
-                'Ajustemos un detalle de tu búsqueda.'
-              ) : isWorkspace ? (
-                'Tu búsqueda'
-              ) : (
-                <>
-                  Primero, a qué podés acceder. <em>Después, cuál te gusta.</em>
-                </>
-              )}
-            </h1>
-            {isWorkspace && (hasSearched || !clarification) ? (
-              <button type="button" className="new-search" onClick={startOver}>
-                Empezar de nuevo
-              </button>
-            ) : (
-              <p className="hero-subtitle">
-                {clarification
-                  ? 'Tu respuesta nos ayuda a buscar con el criterio que tenías en mente.'
-                  : 'Contá qué buscás como se lo contarías a alguien. Antes de mostrarte propiedades, cruzamos tu garantía y tu ingreso con lo que pide cada aviso.'}
-              </p>
-            )}
-          </div>
-
-          {isWorkspace && (hasSearched || !clarification) ? (
-            <div className="conversation-panel">
-              {requirements.length > 0 ? (
-                <ul
-                  className="criteria"
-                  aria-label="Criterios que estoy usando"
-                >
-                  {requirements.map((requirement, index) => (
-                    <li
-                      key={`${requirement.type}-${requirement.value}-${index}`}
+          <ConversationSheet
+            active={sheetActive}
+            snap={snap}
+            onSnap={setSnap}
+            status={sheetStatus}
+            dock={
+              clarification && asking ? null : (
+                <search>
+                  <form
+                    className="query-form"
+                    onSubmit={handleSubmit}
+                    noValidate
+                  >
+                    {/* On the landing the headline already asks; the label stays for screen readers. */}
+                    <label
+                      htmlFor="property-query"
+                      className={isWorkspace ? undefined : 'sr-only'}
                     >
-                      {requirementLabel(requirement)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-
-              <ol
-                ref={logRef}
-                className="conversation-log"
-                role="log"
-                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The bounded history needs keyboard scrolling.
-                tabIndex={0}
-                aria-label="Conversación con Hausy"
-              >
-                {turns.map((turn) => (
-                  <li key={turn.id} className="conversation-turn">
-                    <div className="message message-user">
-                      <p className="conversation-speaker">Vos</p>
-                      <p>{turn.query}</p>
-                    </div>
-                    <div className="message message-agent">
-                      <p className="conversation-speaker">Hausy</p>
-                      <AgentReply reply={turn.reply} />
-                    </div>
-                  </li>
-                ))}
-                {isWorking ? (
-                  <li>
-                    <output className="conversation-pending" aria-live="polite">
-                      <div className="message message-user">
-                        <p className="conversation-speaker">Vos</p>
-                        <p>{pendingQuery}</p>
-                      </div>
-                      <div className="message message-agent message-working">
-                        <p className="conversation-speaker">Hausy</p>
-                        {pendingReply ? (
-                          <AgentReply reply={pendingReply} />
-                        ) : (
-                          <p>
-                            Consultando el inventario y comparando tus
-                            prioridades...
-                          </p>
-                        )}
-                        <span className="working-line" aria-hidden="true" />
-                      </div>
-                    </output>
-                  </li>
-                ) : null}
-              </ol>
-            </div>
-          ) : null}
-
-          {clarification ? (
-            <section
-              className="clarification-card"
-              aria-labelledby="clarification-prompt"
-            >
-              <p className="eyebrow">Una pregunta para afinar la búsqueda</p>
-              {clarification.request ? (
-                <p className="clarification-request">
-                  Vos: {clarification.request}
-                </p>
-              ) : null}
-              <h2 id="clarification-prompt">{clarification.prompt}</h2>
-              {clarification.kind !== 'unsupported' ? (
-                <fieldset disabled={isWorking}>
-                  <legend>
-                    Elegí{' '}
-                    {clarification.multi ? 'una o más opciones' : 'una opción'}
-                  </legend>
-                  {(clarification.choices || []).map((choice) => (
-                    <label key={choice.id} className="clarification-choice">
-                      <input
-                        type={clarification.multi ? 'checkbox' : 'radio'}
-                        name="clarification-choice"
-                        value={choice.id}
-                        checked={selectedChoices.includes(choice.id)}
-                        onChange={() => {
-                          setOtherOpen(false);
-                          setSelectedChoices((current) =>
-                            clarification.multi
-                              ? current.includes(choice.id)
-                                ? current.filter((id) => id !== choice.id)
-                                : [...current, choice.id]
-                              : [choice.id],
-                          );
-                        }}
-                      />
-                      <span>{choice.label}</span>
+                      {isWorkspace
+                        ? 'Sumá a tu búsqueda'
+                        : '¿Qué estás buscando?'}
                     </label>
-                  ))}
-                </fieldset>
-              ) : null}
-              {clarification.kind !== 'unsupported' ? (
-                <>
-                  <button
-                    type="button"
-                    className="clarification-other"
-                    onClick={() => {
-                      setOtherOpen(true);
-                      setSelectedChoices([]);
-                    }}
+                    <div
+                      className="prompt-stage"
+                      data-prompt-stage
+                      data-active={isWorking ? 'true' : 'false'}
+                    >
+                      {/* The GPU light belongs to the landing; the workspace stays quiet. */}
+                      {isWorkspace ? null : <PromptLuminary />}
+                      <div
+                        className={cn(
+                          'query-control',
+                          error && 'query-control-error',
+                        )}
+                      >
+                        <Textarea
+                          ref={inputRef}
+                          id="property-query"
+                          value={query}
+                          onChange={(event) => {
+                            setQuery(event.target.value);
+                            if (error) setError('');
+                            setRetry(null);
+                          }}
+                          onKeyDown={handleKeyDown}
+                          aria-describedby={
+                            [error && 'query-error', isWorkspace && 'query-help']
+                              .filter(Boolean)
+                              .join(' ') || undefined
+                          }
+                          aria-invalid={Boolean(error)}
+                          placeholder={
+                            isWorkspace
+                              ? 'Agregá algo, como con balcón'
+                              : '2 ambientes en Palermo, luminoso, hasta $850.000'
+                          }
+                          rows={2}
+                        />
+                        {/* The landing's composer explains itself. */}
+                        {isWorkspace ? (
+                          <p id="query-help" className="query-hint">
+                            Enter para sumar a tu búsqueda
+                          </p>
+                        ) : null}
+                        {/* Shown while the empty composer has focus; pressing one
+                            keeps that focus so the chips do not vanish mid-click. */}
+                        {isWorkspace ? null : (
+                          <fieldset className="examples">
+                            <legend className="sr-only">
+                              Consultas de ejemplo
+                            </legend>
+                            {exampleQueries.map((example) => (
+                              <button
+                                key={example.label}
+                                type="button"
+                                onPointerDown={(event) => event.preventDefault()}
+                                onClick={() => applyExample(example.query)}
+                              >
+                                {example.label}
+                              </button>
+                            ))}
+                          </fieldset>
+                        )}
+                        {isWorking ? (
+                          <Button
+                            type="button"
+                            size="lg"
+                            variant="outline"
+                            onClick={stopSearch}
+                          >
+                            Detener
+                            <Square aria-hidden="true" />
+                          </Button>
+                        ) : (
+                          <Button type="submit" size="lg" variant="outline">
+                            {isWorkspace ? 'Sumar' : 'Buscar'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    {error ? (
+                      <div className="query-failure">
+                        <p
+                          id="query-error"
+                          className="query-error"
+                          role="alert"
+                        >
+                          {error}
+                        </p>
+                        {retry ? (
+                          <button
+                            type="button"
+                            className="query-retry"
+                            onClick={() =>
+                              void startSearch(retry.query, {
+                                returnFocus: true,
+                              }).catch(() => undefined)
+                            }
+                          >
+                            Reintentar
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </form>
+                </search>
+              )
+            }
+          >
+            <div className="experience-intro">
+              <h1 id="experience-title">
+                {asking && !hasSearched
+                  ? 'Ajustemos un detalle de tu búsqueda.'
+                  : isWorkspace
+                    ? 'Tu búsqueda'
+                    : 'Encontrá dónde podés alquilar'}
+              </h1>
+              {isWorkspace && (hasSearched || !asking) ? (
+                <button
+                  type="button"
+                  className="new-search"
+                  onClick={startOver}
+                >
+                  Empezar de nuevo
+                </button>
+              ) : (
+                <p className="hero-subtitle">
+                  {clarification
+                    ? 'Tu respuesta nos ayuda a buscar con el criterio que tenías en mente.'
+                    : 'Alquileres en CABA, primero los que aceptan tu garantía'}
+                </p>
+              )}
+            </div>
+
+            {isWorkspace && (hasSearched || !asking) ? (
+              <div className="conversation-panel">
+                {requirements.length > 0 ? (
+                  <ul
+                    className="criteria"
+                    aria-label="Criterios que estoy usando"
                   >
-                    Ninguna de estas
-                  </button>
-                  {otherOpen ? (
-                    <input
-                      aria-label="Tu respuesta"
-                      value={otherAnswer}
-                      onChange={(event) => setOtherAnswer(event.target.value)}
-                      placeholder="Contanos qué querías decir"
-                    />
-                  ) : null}
-                </>
-              ) : null}
-              <div className="clarification-actions">
-                {clarification.kind === 'unsupported' &&
-                clarification.can_remove ? (
-                  <Button
-                    type="button"
-                    disabled={isWorking}
-                    onClick={() =>
-                      void answerClarification({
-                        question_id: clarification.id,
-                        action: 'remove',
-                      })
-                    }
-                  >
-                    Quitar condición y buscar
-                  </Button>
-                ) : clarification.kind !== 'unsupported' ? (
-                  <Button
-                    type="button"
-                    disabled={
-                      isWorking ||
-                      (otherOpen
-                        ? !otherAnswer.trim()
-                        : selectedChoices.length === 0)
-                    }
-                    onClick={() =>
-                      void answerClarification({
-                        question_id: clarification.id,
-                        ...(otherOpen
-                          ? { other: otherAnswer.trim() }
-                          : { selected: selectedChoices }),
-                      })
-                    }
-                  >
-                    Continuar búsqueda
-                  </Button>
+                    {criteria(requirements)
+                      // A chip being removed leaves at once; it returns if the
+                      // backend keeps it.
+                      .filter((chip) => chip.label !== pending?.removal?.label)
+                      .map((chip) => (
+                        <li key={chip.label}>
+                          <button
+                            type="button"
+                            className="criterion"
+                            aria-label={`Quitar ${chip.label}`}
+                            aria-disabled={isWorking}
+                            onClick={(event) =>
+                              removeCriterion(chip, event.currentTarget)
+                            }
+                          >
+                            {chip.label}
+                            <X aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
                 ) : null}
-                {clarification.kind === 'qualification' ? (
+
+                <ol
+                  className="conversation-log"
+                  role="log"
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The bounded history needs keyboard scrolling.
+                  tabIndex={0}
+                  aria-label="Conversación con Hausy"
+                >
+                  {turns.map((turn) => (
+                    <Turn
+                      key={turn.id}
+                      turn={turn}
+                      busy={isWorking}
+                      applied={Boolean(
+                        turn.removal?.requirements.every((removed) =>
+                          requirements.some(
+                            ({ type, value }) =>
+                              type === removed.type && value === removed.value,
+                          ),
+                        ),
+                      )}
+                      onUndo={undoRemoval}
+                      onCard={referToCard}
+                    />
+                  ))}
+                </ol>
+              </div>
+            ) : null}
+
+            {clarification && asking ? (
+              <section
+                className="clarification-card"
+                aria-labelledby="clarification-prompt"
+              >
+                <p className="eyebrow">Una pregunta para afinar la búsqueda</p>
+                {clarification.request ? (
+                  <p className="clarification-request">
+                    Vos: {clarification.request}
+                  </p>
+                ) : null}
+                <h2 id="clarification-prompt">{clarification.prompt}</h2>
+                {clarification.kind !== 'unsupported' ? (
+                  <fieldset disabled={isWorking}>
+                    <legend>
+                      Elegí{' '}
+                      {clarification.multi
+                        ? 'una o más opciones'
+                        : 'una opción'}
+                    </legend>
+                    {(clarification.choices || []).map((choice) => (
+                      <label key={choice.id} className="clarification-choice">
+                        <input
+                          type={clarification.multi ? 'checkbox' : 'radio'}
+                          name="clarification-choice"
+                          value={choice.id}
+                          checked={selectedChoices.includes(choice.id)}
+                          onChange={() => {
+                            setOtherOpen(false);
+                            setSelectedChoices((current) =>
+                              clarification.multi
+                                ? current.includes(choice.id)
+                                  ? current.filter((id) => id !== choice.id)
+                                  : [...current, choice.id]
+                                : [choice.id],
+                            );
+                          }}
+                        />
+                        <span>{choice.label}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : null}
+                {clarification.kind !== 'unsupported' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="clarification-other"
+                      onClick={() => {
+                        setOtherOpen(true);
+                        setSelectedChoices([]);
+                      }}
+                    >
+                      Ninguna de estas
+                    </button>
+                    {otherOpen ? (
+                      <input
+                        aria-label="Tu respuesta"
+                        value={otherAnswer}
+                        onChange={(event) => setOtherAnswer(event.target.value)}
+                        placeholder="Contanos qué querías decir"
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+                <div className="clarification-actions">
+                  {clarification.kind === 'unsupported' &&
+                  clarification.can_remove ? (
+                    <Button
+                      type="button"
+                      disabled={isWorking}
+                      onClick={() =>
+                        void answerClarification({
+                          question_id: clarification.id,
+                          action: 'remove',
+                        })
+                      }
+                    >
+                      Quitar condición y buscar
+                    </Button>
+                  ) : clarification.kind !== 'unsupported' ? (
+                    <Button
+                      type="button"
+                      disabled={
+                        isWorking ||
+                        (otherOpen
+                          ? !otherAnswer.trim()
+                          : selectedChoices.length === 0)
+                      }
+                      onClick={() =>
+                        void answerClarification({
+                          question_id: clarification.id,
+                          ...(otherOpen
+                            ? { other: otherAnswer.trim() }
+                            : { selected: selectedChoices }),
+                        })
+                      }
+                    >
+                      Continuar búsqueda
+                    </Button>
+                  ) : null}
+                  {clarification.kind === 'qualification' ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isWorking}
+                      onClick={() =>
+                        void answerClarification({
+                          question_id: clarification.id,
+                          action: 'decline',
+                        })
+                      }
+                    >
+                      Prefiero no decir
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     variant="outline"
@@ -766,128 +1279,84 @@ function SearchWorkspace() {
                     onClick={() =>
                       void answerClarification({
                         question_id: clarification.id,
-                        action: 'decline',
+                        action: 'edit',
                       })
                     }
                   >
-                    Prefiero no decir
+                    Editar búsqueda
                   </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isWorking}
-                  onClick={() =>
-                    void answerClarification({
-                      question_id: clarification.id,
-                      action: 'edit',
-                    })
-                  }
-                >
-                  Editar búsqueda
-                </Button>
-              </div>
-              {error ? <p role="alert">{error}</p> : null}
-            </section>
-          ) : (
-            <search>
-              <form className="query-form" onSubmit={handleSubmit} noValidate>
-                <label htmlFor="property-query">
-                  {isWorkspace ? 'Sumá a tu búsqueda' : '¿Qué estás buscando?'}
-                </label>
-                <div
-                  className="prompt-stage"
-                  data-prompt-stage
-                  data-active={isWorking ? 'true' : 'false'}
-                >
-                  <PromptLuminary />
-                  <div
-                    className={cn(
-                      'query-control',
-                      error && 'query-control-error',
-                    )}
-                  >
-                    <Textarea
-                      ref={inputRef}
-                      id="property-query"
-                      value={query}
-                      onChange={(event) => {
-                        setQuery(event.target.value);
-                        if (error) setError('');
-                      }}
-                      onKeyDown={handleKeyDown}
-                      aria-describedby={
-                        error ? 'query-error query-help' : 'query-help'
-                      }
-                      aria-invalid={Boolean(error)}
-                      placeholder={
-                        isWorkspace
-                          ? 'Sumá algo: “que tenga balcón”, “priorizá el silencio”…'
-                          : 'Ej: 2 ambientes en Palermo, mucha luz y poco ruido. Hasta $850.000, puedo estirar un poco si vale la pena.'
-                      }
-                      rows={2}
-                    />
-                    <p id="query-help" className="query-hint">
-                      {isWorkspace
-                        ? 'Enter para sumar a tu búsqueda'
-                        : 'Enter para buscar · Shift + Enter para nueva línea'}
-                    </p>
-                    {isWorking ? (
-                      <Button
-                        type="button"
-                        size="lg"
-                        variant="outline"
-                        onClick={stopSearch}
-                      >
-                        Detener
-                        <Square aria-hidden="true" />
-                      </Button>
-                    ) : (
-                      <Button type="submit" size="lg" variant="outline">
-                        {isWorkspace ? 'Sumar' : 'Empezar búsqueda'}
-                        {isWorkspace ? null : <ArrowRight aria-hidden="true" />}
-                      </Button>
-                    )}
-                  </div>
                 </div>
-                {error ? (
-                  <p id="query-error" className="query-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-              </form>
-            </search>
-          )}
+                {error ? <p role="alert">{error}</p> : null}
+              </section>
+            ) : null}
+          </ConversationSheet>
 
           {/* Before the first results there is no results column to hold it. */}
-          {isWorkspace && clarification && !hasSearched
-            ? qualificationPanel
-            : null}
+          {isWorkspace && asking && !hasSearched ? qualificationPanel : null}
 
-          {!isWorkspace ? (
-            <>
-              <div className="examples" aria-label="Consultas de ejemplo">
-                <span>Probá con</span>
-                {exampleQueries.map((example) => (
-                  <button
-                    key={example.label}
-                    type="button"
-                    onClick={() => applyExample(example.query)}
-                  >
-                    {example.label}
-                  </button>
-                ))}
-              </div>
-              {qualificationPanel}
-            </>
+          {/* The landing asks for the situation in one quiet line; the
+              Entrevista breve opens from it, as it does in the results. */}
+          {!isWorkspace && factsState.kind === 'ready' ? (
+            <div className="landing-situation">
+              <p>
+                {situation ? (
+                  <>
+                    <span className="sr-only">Tu situación:</span>
+                    <span>{situation}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                ) : null}
+                <button
+                  ref={situationLineRef}
+                  type="button"
+                  aria-expanded={interview.open}
+                  onClick={interview.open ? skipInterview : openInterview}
+                >
+                  {situation ? (
+                    'Editar'
+                  ) : (
+                    <>
+                      <Plus aria-hidden="true" />
+                      Sumá tu garantía e ingresos
+                    </>
+                  )}
+                </button>
+                {situation ? null : (
+                  <span className="landing-situation-tail">· opcional</span>
+                )}
+              </p>
+              <SituationInterview
+                key={interview.n}
+                open={interview.open}
+                facts={factsState.facts}
+                initial={qualification}
+                saved={!isEmpty(qualification)}
+                onDone={finishInterview}
+                onSkip={skipInterview}
+                onClear={clearSituationData}
+                returnFocus={situationLineRef}
+              />
+            </div>
           ) : null}
+          {isWorkspace ? null : <LandingFunnel />}
         </section>
 
-        {isWorkspace && (hasSearched || (!clarification && isWorking)) ? (
+        {/* On a wide screen, the reader sets how wide the conversation is. */}
+        {isWorkspace && (hasSearched || pending) ? (
+          <ColumnResizer
+            label="Ancho de la conversación"
+            storageKey="hausy.workspace.conversation-width"
+            property="--conversation-width"
+            min={300}
+            fallback={380}
+          />
+        ) : null}
+        {isWorkspace && (hasSearched || pending) ? (
           <section
             id="resultados"
             aria-label="Análisis y resultados"
             className="results-section"
+            aria-busy={updating}
           >
             <PropertyList
               listings={listings}
@@ -895,26 +1364,58 @@ function SearchWorkspace() {
               hiddenIneligible={hiddenIneligible}
               ineligible={ineligible}
               declared={searchedQualification}
-              searching={searchingPhrases(requirements, requirementLabel)}
-              recommendedRanks={recommendedRanks}
-              isLoading={isWorking && !hasSearched}
+              searching={searchingPhrases(requirements)}
+              requirements={requirements}
+              isLoading={pending !== undefined && !hasSearched}
+              updating={updating}
             >
               {/* Without the catalog there is no form to complete or edit. */}
               {factsState.kind === 'ready' ? (
                 <div className="situation-bar">
                   <p className="qualification-chips">
-                    <span className="situation-label">Tu situación</span>
-                    <span data-declared={Boolean(declared)}>
-                      {declared || 'Sin garantía declarada'}
-                    </span>
+                    <span className="sr-only">Tu situación:</span>
+                    {situation ? (
+                      <>
+                        <span data-declared="true">{situation}</span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    ) : null}
                     <button
+                      ref={situationLineRef}
                       type="button"
-                      onClick={() => setQualificationOpen(true)}
+                      className={situation ? undefined : 'situation-add'}
+                      aria-expanded={interview.open}
+                      onClick={interview.open ? skipInterview : openInterview}
                     >
-                      {declared ? 'Editar' : 'Completar'}
+                      {situation ? (
+                        'Editar'
+                      ) : (
+                        <>
+                          <Plus aria-hidden="true" />
+                          Sumá tu garantía e ingresos
+                        </>
+                      )}
                     </button>
+                    {situation ? null : (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="situation-tail">
+                          ves todo como «a confirmar»
+                        </span>
+                      </>
+                    )}
                   </p>
-                  {qualificationOpen ? qualificationPanel : null}
+                  <SituationInterview
+                    key={interview.n}
+                    open={interview.open}
+                    facts={factsState.facts}
+                    initial={shownQualification}
+                    saved={!isEmpty(qualification)}
+                    onDone={finishInterview}
+                    onSkip={skipInterview}
+                    onClear={clearSituationData}
+                    returnFocus={situationLineRef}
+                  />
                 </div>
               ) : null}
             </PropertyList>
@@ -925,7 +1426,126 @@ function SearchWorkspace() {
           </section>
         ) : null}
       </div>
-      {!isWorkspace ? <LandingDiscovery onStart={returnToComposer} /> : null}
+      {!isWorkspace ? <LandingDiscovery /> : null}
     </main>
+  );
+}
+
+function TurnProgress({
+  progress,
+  pending,
+  active,
+}: {
+  progress?: Progress;
+  pending: boolean;
+  // Still waiting: the last line carries the activity mark.
+  active: boolean;
+}) {
+  const lines = progressLines(progress);
+  return (
+    <div className="turn-progress" role={pending ? 'status' : undefined}>
+      {lines.map((line, index) => {
+        const waiting = active && index === lines.length - 1;
+        return (
+          <p key={line} data-active={waiting || undefined}>
+            {waiting ? (
+              <span className="progress-mark" aria-hidden="true" />
+            ) : (
+              <Check aria-hidden="true" />
+            )}
+            {line}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+// One message and its reply, kept as the same element from sending to done:
+// only its text grows, so nothing remounts or replays when the turn ends.
+function Turn({
+  turn,
+  busy,
+  applied,
+  onUndo,
+  onCard,
+}: {
+  turn: ConversationTurn;
+  busy: boolean;
+  // Whether the search applies this turn's removed requirements again, so
+  // there is nothing left to undo.
+  applied: boolean;
+  onUndo: (removal: Removal) => void;
+  onCard: (rank: number) => void;
+}) {
+  const reply = useDrainedText(turn.reply);
+  const itemRef = useRef<HTMLLIElement>(null);
+  // The scroll position this turn last set, to notice the reader moving.
+  const placed = useRef<number | null>(null);
+
+  // While the newest turn grows, the history viewport follows it up to its
+  // first line, so a long reply reads from the beginning without moving the
+  // page. Scrolling away leaves the reader there.
+  useLayoutEffect(() => {
+    const item = itemRef.current;
+    const log = item?.parentElement;
+    if (!item || !log || log.lastElementChild !== item) return;
+    if (
+      placed.current !== null &&
+      Math.abs(log.scrollTop - placed.current) > 2
+    ) {
+      return;
+    }
+    log.scrollTop = item.offsetTop;
+    placed.current = log.scrollTop;
+  }, [reply]);
+
+  return (
+    <li ref={itemRef} className="conversation-turn">
+      <div className="message message-user">
+        <p className="sr-only">Vos</p>
+        <p className="message-bubble">{turn.query}</p>
+        {turn.situation ? (
+          <p className="message-meta">de nuevo, con tu situación</p>
+        ) : null}
+        {turn.removal?.restore && turn.removal.failed ? (
+          <p className="message-meta">No pude volver a sumarlo</p>
+        ) : null}
+        {turn.removal && !turn.removal.restore ? (
+          <p className="message-meta">
+            enviado desde el chip
+            {turn.removal.failed ? (
+              <>
+                {' · '}
+                <span>No pude sacarlo</span>
+              </>
+            ) : turn.pending || applied ? null : (
+              <>
+                {' · '}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => turn.removal && onUndo(turn.removal)}
+                >
+                  Deshacer
+                </button>
+              </>
+            )}
+          </p>
+        ) : null}
+      </div>
+      <div className="message message-agent">
+        <p className="sr-only">Hausy</p>
+        <TurnProgress
+          progress={turn.progress}
+          pending={turn.pending}
+          active={turn.pending && !reply}
+        />
+        {/* Busy while it streams: a screen reader reads it once it is whole. */}
+        <div className="message-reply" aria-busy={turn.pending}>
+          {reply ? <AgentReply reply={reply} onCard={onCard} /> : null}
+        </div>
+      </div>
+    </li>
   );
 }

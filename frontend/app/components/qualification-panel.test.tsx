@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ComponentProps, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { factsFixture } from '@/lib/eligibility-facts.fixture';
+import type { Qualification } from '@/lib/types';
 
 import {
   describeQualification,
@@ -10,17 +12,6 @@ import {
 } from './qualification-panel';
 
 afterEach(() => vi.unstubAllGlobals());
-
-// localStorage is not available in this test environment; stub it the way the
-// theme tests do.
-function installStorage(initial: Record<string, string> = {}) {
-  const values = new Map(Object.entries(initial));
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, value),
-    removeItem: (key: string) => void values.delete(key),
-  });
-}
 
 const facts = factsFixture;
 
@@ -39,6 +30,24 @@ function routes(answers: Record<string, () => Response>) {
 
 const factsOK = () => Response.json({ facts });
 
+// The page owns the qualification; the panel shows and changes it.
+function Panel({
+  onChange,
+  ...props
+}: Partial<ComponentProps<typeof QualificationPanel>>) {
+  const [value, setValue] = useState<Qualification>(props.value ?? {});
+  return (
+    <QualificationPanel
+      {...props}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
 async function open() {
   await userEvent.click(await screen.findByText(/Tu situación/));
 }
@@ -47,7 +56,7 @@ describe('QualificationPanel', () => {
   it('asks the questions the backend serves and turns the answers into a qualification', async () => {
     const fetchMock = routes({ '/api/eligibility/facts': factsOK });
     const onChange = vi.fn();
-    render(<QualificationPanel onChange={onChange} />);
+    render(<Panel onChange={onChange} />);
     await open();
 
     await userEvent.click(screen.getByLabelText('Garantía propietaria'));
@@ -77,44 +86,51 @@ describe('QualificationPanel', () => {
     ]);
   });
 
-  it('prefills a signed-in profile and saves changes back to the account', async () => {
-    installStorage({ hausy_signed_in: '1' });
-    const fetchMock = routes({
-      '/api/eligibility/facts': factsOK,
-      '/api/me/qualification': () =>
-        fetchMock.mock.calls.length > 2
-          ? new Response(null, { status: 204 })
-          : Response.json({ guarantee: ['caucion'], pets: ['none'] }),
-    });
-    const onChange = vi.fn();
-    render(<QualificationPanel onChange={onChange} />);
+  it('confirms what it kept instead of just closing', async () => {
+    routes({ '/api/eligibility/facts': factsOK });
+    render(<Panel onChange={vi.fn()} />);
     await open();
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Seguro de caución')).toBeChecked(),
-    );
-    expect(screen.getByLabelText('Ninguna')).toBeChecked();
     await userEvent.click(screen.getByLabelText('Garantía propietaria'));
+    await userEvent.click(screen.getByLabelText('Perro'));
     await userEvent.click(
       screen.getByRole('button', { name: 'Usar estos datos' }),
     );
 
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      '/api/me/qualification',
-      expect.objectContaining({
-        method: 'PUT',
-        body: JSON.stringify({
-          guarantee: ['propietaria', 'caucion'],
-          pets: ['none'],
-        }),
-      }),
+    expect(screen.getByText('garantía propietaria · perro')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Queda en este dispositivo.',
+    );
+    await userEvent.click(screen.getByText('Editar'));
+    expect(screen.getByLabelText('Perro')).toBeChecked();
+    expect(screen.getByLabelText('Perro')).toBeVisible();
+  });
+
+  it('says a confirmed situation went to the account', async () => {
+    routes({ '/api/eligibility/facts': factsOK });
+    const onConfirm = vi.fn();
+    render(
+      <Panel
+        value={{ guarantee: ['caucion'] }}
+        onConfirm={onConfirm}
+        savedTo="account"
+      />,
+    );
+    await open();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Usar estos datos' }),
+    );
+
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Guardado en tu cuenta.',
     );
   });
 
   it('keeps "Ninguna" apart from the pets it denies', async () => {
     routes({ '/api/eligibility/facts': factsOK });
     const onChange = vi.fn();
-    render(<QualificationPanel onChange={onChange} />);
+    render(<Panel onChange={onChange} />);
     await open();
 
     await userEvent.click(screen.getByLabelText('Perro'));
@@ -134,7 +150,7 @@ describe('QualificationPanel', () => {
   it('clears a marked option when it is clicked again', async () => {
     routes({ '/api/eligibility/facts': factsOK });
     const onChange = vi.fn();
-    render(<QualificationPanel onChange={onChange} />);
+    render(<Panel onChange={onChange} />);
     await open();
 
     const documented = within(
@@ -162,7 +178,7 @@ describe('QualificationPanel', () => {
       'fetch',
       vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
     );
-    render(<QualificationPanel onChange={vi.fn()} />);
+    render(<Panel onChange={vi.fn()} />);
 
     const skeleton = screen.getByRole('status', {
       name: 'Cargando las preguntas',
@@ -178,7 +194,7 @@ describe('QualificationPanel', () => {
   it('stays out of the way when the questions cannot be loaded', async () => {
     const fetchMock = routes({});
     const onChange = vi.fn();
-    render(<QualificationPanel onChange={onChange} />);
+    render(<Panel onChange={onChange} />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await waitFor(() =>
@@ -190,13 +206,41 @@ describe('QualificationPanel', () => {
   it('can be skipped', async () => {
     routes({ '/api/eligibility/facts': factsOK });
     const onChange = vi.fn();
-    render(<QualificationPanel onChange={onChange} />);
+    render(<Panel onChange={onChange} />);
     await open();
     await userEvent.click(
       screen.getByRole('button', { name: 'Buscar sin esto' }),
     );
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Ingresos mensuales')).not.toBeVisible();
+  });
+
+  // What the closed panel shows is what searches send: skipping after
+  // answering takes the answers back.
+  it('declares nothing once "Buscar sin esto" is chosen', async () => {
+    routes({ '/api/eligibility/facts': factsOK });
+    const onChange = vi.fn();
+    render(<Panel onChange={onChange} />);
+    await open();
+    await userEvent.click(screen.getByLabelText('Perro'));
+    expect(onChange).toHaveBeenLastCalledWith({ pets: ['dog'] });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Buscar sin esto' }),
+    );
+
+    expect(onChange).toHaveBeenLastCalledWith({});
+    expect(screen.getByText(/Tu situación/)).toHaveTextContent('Opcional');
+    await open();
+    expect(screen.getByLabelText('Perro')).not.toBeChecked();
+  });
+
+  // Seen after "Empezar de nuevo": the panel said "Opcional" while the
+  // qualification was still in use.
+  it('shows the qualification it is given when it mounts again', async () => {
+    routes({ '/api/eligibility/facts': factsOK });
+    render(<Panel value={{ guarantee: ['caucion'], pets: ['dog'] }} />);
+
+    expect(await screen.findByText('seguro de caución · perro')).toBeVisible();
   });
 });
 

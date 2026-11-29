@@ -1,0 +1,177 @@
+/* Round 2: one reduced system (from the system audit) + four visual directions.
+   Set <html data-direction="base|clasificados|carpeta|ventana">. Theme: system, or ?theme=light|dark (data.js).
+   Rules every direction keeps: ink is the action color, orange is the only accent (logo mark, selection,
+   focus, and each direction's signature), green means "fits" and nothing else, missing data is absence
+   (muted text), no glows, no gradients across hues, no uppercase tracked labels, no italic emphasis. */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap');
+
+:root { color-scheme: light dark; }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+:root {
+  --font-sans: 'Instrument Sans', system-ui, sans-serif;
+  --font-serif: 'Newsreader', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Neutral ramp, warm ink tint */
+  --bg:             light-dark(#faf7f2, #121819);
+  --surface:        light-dark(#ffffff, #192022);
+  --surface-raised: light-dark(#f2efe9, #222a2d);
+  --line:           light-dark(rgb(31 42 46 / 10%), rgb(241 236 227 / 10%));
+  --line-strong:    light-dark(#878e90, #6d7779);
+  --text:           light-dark(#1f2a2e, #f1ece3);
+  --text-secondary: light-dark(#4a5558, #b6bebf);
+  --text-muted:     light-dark(#646e71, #919b9c);
+
+  --action: var(--text);
+  --on-action: light-dark(#faf7f2, #121819);
+  --accent:      light-dark(#c2522a, #e57d52);
+  --accent-text: light-dark(#a8441f, #ee966f);
+  --on-accent:   light-dark(#ffffff, #10171a);
+
+  /* Semantic, toned down, meaning only */
+  --positive: light-dark(#2c6a55, #8fcab4);
+  --caution:  light-dark(#86580a, #e3b866);
+  --negative: light-dark(#b42318, #f2927c);
+
+  /* Type: hierarchy from size and color, weights 400/500 */
+  --text-meta:    400 0.75rem/1rem var(--font-mono);
+  --text-caption: 400 0.8125rem/1.25rem var(--font-sans);
+  --text-ui:      400 0.875rem/1.25rem var(--font-sans);
+  --text-body:    400 1rem/1.5rem var(--font-sans);
+  --text-title:   400 1.25rem/1.75rem var(--font-serif);
+  --text-section: 400 1.5rem/2rem var(--font-serif);
+  --text-page:    400 2rem/2.375rem var(--font-serif);
+  --text-display: 400 clamp(2.5rem, 5vw, 4rem)/1.05 var(--font-serif);
+
+  /* 4px grid */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px; --space-20: 80px;
+
+  --radius-tag: 6px; --radius-control: 10px; --radius-card: 16px; --radius-panel: 20px; --radius-action: 999px;
+  --control-h: 44px; --control-h-sm: 36px;
+
+  --shadow-raise: 0 1px 2px light-dark(rgb(31 42 46 / 6%), transparent);
+  --shadow-float: 0 12px 32px light-dark(rgb(31 42 46 / 9%), rgb(0 0 0 / 45%));
+  --scrim: light-dark(rgb(31 42 46 / 32%), rgb(0 0 0 / 56%));
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* Motion: one curve, three durations (+ drawer curve for sheets) */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 140ms; --dur-pop: 200ms; --dur-enter: 320ms;
+
+  /* Direction knobs (defaults = base) */
+  --card-style: boxed;          /* informative only */
+  --list-gap: var(--space-3);
+  --address-font: var(--text-title);
+  --price-font: 500 1.0625rem/1.5rem var(--font-sans);
+  --photo-ratio: 4 / 3;
+}
+
+/* 1. Silencio (base): the reduced system applied literally. No signature beyond the logo square. */
+:root[data-direction='base'] {}
+
+/* 2. Clasificados: the Sunday classifieds page. Rows on hairline rules instead of boxed cards,
+   serif carries addresses and prices, mono for meta. Signature: a pencil ring around the cited phrase. */
+:root[data-direction='clasificados'] {
+  --bg:      light-dark(#f6f1e7, #131819);
+  --surface: light-dark(#f6f1e7, #131819); /* rows sit on the page, no boxes */
+  --surface-raised: light-dark(#ece6da, #1d2426);
+  --line:    light-dark(rgb(31 42 46 / 16%), rgb(241 236 227 / 14%));
+  --list-gap: 0px;
+  --address-font: 400 1.5rem/1.9rem var(--font-serif);
+  --price-font: 400 1.5rem/1.9rem var(--font-serif);
+  --photo-ratio: 1 / 1;
+  --pencil: light-dark(#c2522a, #e57d52);
+}
+
+/* 3. Carpeta: the renter's folder (garantía, recibos, DNI). Neutral graphite, sheets stacked like paper.
+   Signature: a folder tab, only on "Tu situación" and on what the agency receives. Manila lives only there. */
+:root[data-direction='carpeta'] {
+  --bg:             light-dark(#f4f4f2, #111516);
+  --surface:        light-dark(#ffffff, #1a1f21);
+  --surface-raised: light-dark(#ebebe8, #23292b);
+  --manila:         light-dark(#efe2c4, #3a3123);
+  --manila-line:    light-dark(#d9c79c, #574a33);
+  --on-manila:      light-dark(#3d331f, #efe2c4);
+  --radius-card: 12px;
+  --photo-ratio: 3 / 2;
+}
+
+/* 4. Ventana encendida: porteño facades in afternoon light. Photos lead and carry the color; chrome is
+   graphite-warm. Signature: the logo's orange square means "acá podés alquilar" — only on cards you qualify for. */
+:root[data-direction='ventana'] {
+  --bg:             light-dark(#fbf9f6, #101415);
+  --surface:        light-dark(#ffffff, #171c1d);
+  --surface-raised: light-dark(#f3f0eb, #202628);
+  --radius-card: 20px;
+  --list-gap: var(--space-6);
+  --photo-ratio: 16 / 10;
+}
+
+/* ---------- Primitives ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }
+body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text); font: var(--text-body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, h4, p { margin: 0; }
+h1, h2, h3 { font-weight: 400; }
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { font-size: max(16px, 1rem); }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.logo { font: 500 1.625rem/1 var(--font-serif); letter-spacing: -0.02em; color: var(--text); text-decoration: none; display: inline-flex; align-items: baseline; }
+.logo::after { content: ''; width: 7px; height: 7px; margin-left: 2px; background: var(--accent); border-radius: 1px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--control-h-sm); padding: 0 var(--space-4); border-radius: var(--radius-action); border: 1px solid transparent; background: transparent; color: var(--text); font: 500 0.875rem/1 var(--font-sans); cursor: pointer; text-decoration: none; white-space: nowrap; transition: transform var(--dur-press) var(--ease), background-color var(--dur-press) ease, border-color var(--dur-press) ease, color var(--dur-press) ease; }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--action); color: var(--on-action); }
+.btn-secondary { background: var(--surface-raised); border-color: var(--line); }
+.btn-ghost { color: var(--text-secondary); }
+.btn-lg { height: var(--control-h); padding: 0 var(--space-5); font-size: 0.9375rem; }
+@media (pointer: coarse) { .btn { height: var(--control-h); } }
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover { background: color-mix(in srgb, var(--action) 88%, var(--bg)); }
+  .btn-secondary:hover { border-color: var(--line-strong); }
+  .btn-ghost:hover { color: var(--text); background: var(--surface-raised); }
+}
+
+/* Choice: one style for every selectable option */
+.choice { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: transparent; cursor: pointer; font: var(--text-ui); transition: border-color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.choice:active { transform: scale(0.98); }
+.choice[aria-pressed='true'], .choice:has(input:checked) { border: 1.5px solid var(--text); }
+@media (pointer: coarse) { .choice { min-height: 44px; } }
+
+/* Tag: data, never pressable */
+.tag { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-tag); background: var(--surface-raised); color: var(--text-secondary); font: var(--text-caption); }
+
+/* Verdict: dot + word, no fill */
+.verdict { display: inline-flex; align-items: center; gap: var(--space-2); font: 500 0.8125rem/1.25rem var(--font-sans); color: var(--text-secondary); }
+.verdict::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.verdict[data-v='qualifies'] { color: var(--positive); }
+.verdict[data-v='conditional'] { color: var(--caution); }
+.verdict[data-v='unknown'] { color: var(--text-muted); }
+.verdict[data-v='unknown']::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+
+.meta { font: var(--text-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-muted); }
+.secondary { color: var(--text-secondary); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Photo slot: neutral placeholder for the listing's real photo (none exist in the backend yet).
+   Tone shifts stay inside one neutral, never across hues. */
+.photo-slot { position: relative; aspect-ratio: var(--photo-ratio); border-radius: calc(var(--radius-card) - 4px); overflow: hidden;
+  background:
+    linear-gradient(115deg, transparent 0 38%, light-dark(rgb(255 255 255 / 55%), rgb(255 255 255 / 6%)) 38% 52%, transparent 52%),
+    linear-gradient(180deg, light-dark(#e9e4dc, #262d2f), light-dark(#d9d2c7, #1d2325)); }
+.photo-slot::after { content: 'Foto del aviso'; position: absolute; left: var(--space-2); right: var(--space-2); bottom: var(--space-2); font: var(--text-meta); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photo-slot[data-light='2'] { background: linear-gradient(70deg, transparent 0 55%, light-dark(rgb(255 255 255 / 50%), rgb(255 255 255 / 5%)) 55% 70%, transparent 70%), linear-gradient(180deg, light-dark(#e6e2da, #283032), light-dark(#d4cdc1, #1b2123)); }
+.photo-slot[data-light='3'] { background: linear-gradient(140deg, transparent 0 20%, light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 5%)) 20% 30%, transparent 30%), linear-gradient(180deg, light-dark(#ebe7e0, #252b2d), light-dark(#ddd6cb, #1e2426)); }
+
+/* Accessibility helpers */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  /* Per-component rules still decide; this only stops transforms on the shared primitives. */
+  .btn:active, .choice:active { transform: none; }
+}

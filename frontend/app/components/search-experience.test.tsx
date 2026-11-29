@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { withFacts } from '@/lib/eligibility-facts.fixture';
+import { clearSituation } from '@/lib/situation-storage';
 
 import { SearchExperience } from './search-experience';
 
@@ -11,6 +12,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
 	window.sessionStorage.clear();
+  clearSituation();
   fetchMock = vi.fn(
     async () => new Response(JSON.stringify({ reply: 'ok' }), { status: 200 }),
   );

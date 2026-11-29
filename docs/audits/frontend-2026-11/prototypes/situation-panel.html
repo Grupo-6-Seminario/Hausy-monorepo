@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf7f2" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151c1e" />
+<title>Situation panel</title>
+<link rel="stylesheet" href="../shared/hausy.css" />
+<link rel="stylesheet" href="../shared/picker.css" />
+<style>
+  html, body { overflow-x: hidden; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  button, a, label { touch-action: manipulation; }
+  button { user-select: none; -webkit-user-select: none; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+
+  /* Header */
+  .h-nav { display: flex; gap: 28px; position: absolute; left: 50%; transform: translateX(-50%); }
+  .h-nav a { color: var(--foreground); text-decoration: none; font-size: 15px; font-weight: 500; }
+  .h-actions { align-items: center; }
+  .theme-btn { width: 40px; padding: 0; }
+  .theme-btn svg { width: 18px; height: 18px; }
+  @media (pointer: coarse) { .theme-btn { width: 44px; } }
+  @media (max-width: 860px) { .h-nav, .wide-only { display: none; } }
+  @media (max-width: 1180px) { .h-header:has(.pill) .h-nav { display: none; } }
+  @media (hover: hover) and (pointer: fine) {
+    .h-nav a:hover { color: var(--primary); }
+    .sc:hover, .opt-btn:hover, .try .chip:hover, .pill:hover { border-color: var(--input); }
+  }
+
+  .toast {
+    position: fixed; z-index: 60; top: 84px; left: 50%; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 12px;
+    background: var(--ink); color: var(--ink-foreground); font-size: 14px; pointer-events: none;
+    opacity: 0; transform: translate(-50%, -8px); transition: opacity 150ms ease-out, transform 150ms var(--ease-out);
+  }
+  .toast[data-show] { opacity: 1; transform: translate(-50%, 0); transition-duration: 200ms; }
+
+  /* Landing */
+  .hero { max-width: 760px; margin: 0 auto; padding: clamp(40px, 8vw, 88px) 16px 40px; text-align: center; }
+  .hero .eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--primary); }
+  .hero .eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-mark); }
+  .hero h1 { margin-top: 18px; font-size: clamp(40px, 7vw, 72px); letter-spacing: -0.02em; line-height: 1.05; }
+  .hero h1 em { color: var(--primary); }
+  .lede { max-width: 440px; margin: 18px auto 0; font-size: 18px; color: var(--muted-foreground); }
+  .cc {
+    position: relative; margin: 32px auto 0; max-width: 680px; padding: 14px; text-align: left;
+    background: var(--card); border: 1px solid var(--border); border-radius: 24px; box-shadow: 0 10px 40px var(--shadow-color);
+  }
+  .cc:focus-within { border-color: var(--input); }
+  .cc textarea { display: block; width: 100%; min-height: 60px; padding: 4px 6px; border: 0; background: transparent; resize: none; line-height: 1.45; outline: none; }
+  .cc textarea::placeholder { color: var(--muted-foreground); }
+  .cc-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: 8px; }
+  .cc-extra { flex: 1 1 260px; min-width: 0; }
+  .cc-row .btn-primary { margin-left: auto; min-height: 48px; padding: 0 22px; font-size: 16px; }
+  .try { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 20px; }
+  .try .chip { cursor: pointer; background: transparent; color: var(--foreground); transition: transform 140ms var(--ease-out), border-color 150ms ease; }
+  .try .chip:active { transform: scale(0.97); }
+  @media (pointer: coarse) { .try .chip { min-height: 44px; } }
+  .how { max-width: 1040px; margin: 24px auto 0; padding: 40px 16px 140px; border-top: 1px solid var(--border); }
+  .how ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 28px; margin: 20px 0 0; padding: 0; list-style: none; counter-reset: s; }
+  .how li { counter-increment: s; }
+  .how li::before { content: counter(s); display: block; font: 400 32px/1 var(--font-serif); color: var(--brand-mark); margin-bottom: 10px; }
+  .how h3 { font-size: 22px; }
+  .how p { margin-top: 6px; color: var(--muted-foreground); }
+
+  /* Results */
+  .res { max-width: 1100px; margin: 0 auto; padding: 24px 16px 140px; display: grid; gap: 16px; }
+  .res-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .res-bar > div { min-width: 0; flex: 1 1 280px; }
+  .label { font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
+  .res-q { font: 400 clamp(20px, 3vw, 26px)/1.25 var(--font-serif); margin-top: 4px; }
+  .banner { font-size: 15px; color: var(--muted-foreground); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; transition: opacity 150ms ease-out; }
+  .grid[aria-busy='true'] { opacity: 0.55; }
+  .lc { display: grid; gap: 6px; padding: 16px; min-width: 0; align-content: start; }
+  .lc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .lc-top .src { font-size: 13px; color: var(--muted-foreground); }
+  .lc h3 { font-size: 20px; margin-top: 2px; }
+  .lc .where, .lc .facts, .lc .why { font-size: 14px; color: var(--muted-foreground); }
+  .lc .price-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .lc .price { font-size: 18px; }
+  .lc .per { font-size: 14px; color: var(--muted-foreground); }
+  .lc .req { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; margin-top: 2px; }
+  .lc .req span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .skel { height: 196px; background: var(--muted); border-radius: var(--radius-card); }
+
+  /* Situation form (V3 inline, V4 popover) */
+  .sf { display: grid; gap: 16px; }
+  .sf fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  .sf legend, .sf .sel-label { display: block; padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opt { position: relative; max-width: 100%; }
+  .opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .opt span {
+    display: inline-flex; align-items: center; max-width: 100%; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
+    font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color 150ms ease, border-color 150ms ease, transform 140ms var(--ease-out);
+  }
+  .opt input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+  .opt input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .opt input:active + span { transform: scale(0.97); }
+  @media (hover: hover) and (pointer: fine) { .opt input:not(:checked):hover + span { border-color: var(--input); } }
+  .select { width: 100%; max-width: 360px; min-height: 44px; padding: 0 12px; border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--card); }
+  @media (pointer: coarse) { .opt span { min-height: 44px; } .select { min-height: 48px; } }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  /* Popovers: grow from their trigger */
+  .pop {
+    position: fixed; z-index: 50; width: min(340px, calc(100vw - 16px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 14px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 16px 40px var(--shadow-color);
+    opacity: 0; transform: scale(0.96); visibility: hidden; pointer-events: none;
+    transition: opacity 120ms ease-out, transform 120ms var(--ease-out), visibility 0s linear 120ms;
+  }
+  .pop[data-open] { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+  .pop h2 { font-size: 20px; }
+  .pop .sub { font-size: 14px; color: var(--muted-foreground); margin-top: 4px; }
+
+  /* V1 · chips under the textarea */
+  .sit-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sc, .sc-main, .sc-x {
+    display: inline-flex; align-items: center; min-height: 36px; border: 1px solid var(--border); background: transparent; color: var(--foreground);
+    font-size: 14px; font-weight: 500; cursor: pointer; transition: transform 140ms var(--ease-out), border-color 150ms ease, background-color 150ms ease;
+  }
+  .sc { gap: 4px; padding: 0 12px; border-radius: 999px; color: var(--muted-foreground); border-style: dashed; }
+  .sc[aria-expanded='true'] { border-style: solid; border-color: var(--ring); color: var(--foreground); }
+  .sc:active, .sc-main:active, .sc-x:active { transform: scale(0.97); }
+  .sc-filled { display: inline-flex; max-width: 100%; }
+  .sc-main { min-width: 0; padding: 0 6px 0 12px; border-radius: 999px 0 0 999px; border-right: 0; background: var(--accent); color: var(--accent-foreground); border-color: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 34px; }
+  .sc-x { justify-content: center; width: 32px; padding: 0; border-radius: 0 999px 999px 0; border-left: 0; background: var(--accent); color: var(--accent-foreground); border-color: transparent; position: relative; }
+  .sc-x::before { content: ''; position: absolute; inset: -4px -6px -4px 0; }
+  .sc-x svg { width: 14px; height: 14px; }
+  @media (pointer: coarse) { .sc, .sc-main, .sc-x { min-height: 44px; } .sc-main { line-height: 42px; } .sc-x { width: 40px; } }
+  .opt-list { display: grid; gap: 4px; margin-top: 10px; }
+  .opt-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; text-align: left;
+    border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--foreground); font-size: 16px; cursor: pointer;
+    transition: background-color 150ms ease, transform 140ms var(--ease-out);
+  }
+  .opt-btn:active { transform: scale(0.98); }
+  .opt-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-foreground); font-weight: 500; }
+  .opt-btn svg { width: 18px; height: 18px; flex: none; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 14px; }
+  .seg .opt-btn { justify-content: center; border-color: var(--border); }
+
+  /* V2 · interview */
+  .iv { margin: 16px auto 0; max-width: 680px; padding: 16px; text-align: left; overflow: hidden; }
+  .iv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .iv-prog { font-size: 14px; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .iv-back { width: 44px; min-height: 44px; padding: 0; }
+  .iv-back svg { width: 18px; height: 18px; }
+  .iv-bar { height: 4px; margin: 10px 0 16px; border-radius: 99px; background: var(--muted); overflow: hidden; }
+  .iv-bar i { display: block; height: 100%; background: var(--primary); transform-origin: left; transition: transform 220ms var(--ease-out); }
+  .iv-step h2 { font-size: clamp(22px, 4vw, 28px); outline: none; }
+  .iv-step .sub { margin-top: 4px; font-size: 14px; color: var(--muted-foreground); }
+  .iv-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px; margin-top: 14px; }
+  .iv-opts .opt-btn { border-color: var(--border); min-height: 52px; font-size: 16px; }
+  .link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--primary); font-weight: 600; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .sit-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 8px; margin-top: 12px; font-size: 15px; color: var(--muted-foreground); }
+  .sit-line b { color: var(--foreground); font-weight: 600; }
+  .res .sit-line { justify-content: flex-start; margin-top: 6px; }
+
+  /* V3 · prompt on results */
+  .prompt { padding: 16px; display: grid; gap: 12px; }
+  .prompt p.lead { font: 400 19px/1.35 var(--font-serif); }
+  .prompt .count { color: var(--primary); }
+  .disc { height: 0; overflow: hidden; opacity: 0; transition: height 220ms var(--ease-out), opacity 220ms var(--ease-out); }
+  .disc[data-open] { opacity: 1; }
+  .disc-inner { padding: 6px 2px 4px; display: grid; gap: 18px; }
+
+  /* V4 · legajo pill */
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 0 14px 0 10px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--card); color: var(--foreground); font-size: 14px; font-weight: 500; cursor: pointer; transition: transform 140ms var(--ease-out), border-color 150ms ease;
+  }
+  .pill:active { transform: scale(0.97); }
+  .pill[data-empty] { border-style: dashed; color: var(--muted-foreground); background: transparent; }
+  .pill .ic { position: relative; width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); }
+  .pill[data-empty] .ic { background: var(--muted); color: var(--muted-foreground); }
+  .pill .ic svg { width: 14px; height: 14px; grid-area: 1 / 1; transition: opacity 150ms ease-out, transform 160ms var(--ease-out); }
+  .pill .ic .ok { opacity: 0; transform: scale(0.6); }
+  .pill[data-saved] .ic .ok { opacity: 1; transform: none; }
+  .pill[data-saved] .ic .id { opacity: 0; }
+  .pill .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (pointer: coarse) { .pill { min-height: 44px; } }
+  .legajo-bar { display: none; position: sticky; top: var(--header-height); z-index: 19; padding: 8px 16px; background: var(--surface-glass); border-bottom: 1px solid var(--border); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  @media (max-width: 640px) { .legajo-bar { display: block; } .h-actions .pill { display: none; } .pop[data-lg] { width: calc(100vw - 16px); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pop, .pop[data-open] { transform: none; transition: opacity 160ms ease-out, visibility 0s; }
+    .toast, .toast[data-show] { transform: translate(-50%, 0); transition: opacity 160ms ease-out; }
+    .disc { transition: opacity 160ms ease-out; }
+    .iv-bar i { transition: none; }
+    .pill .ic svg { transform: none !important; }
+    .btn:active, .sc:active, .sc-main:active, .sc-x:active, .opt-btn:active, .pill:active, .try .chip:active, .opt input:active + span { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../shared/data.js"></script>
+<script src="../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const O = H.options;
+  const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const ICON = {
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    id: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>',
+  };
+  const SHORT = {
+    guarantee: { 'Garantía propietaria': 'Garantía propietaria', 'Seguro de caución': 'Caución', 'Recibos de sueldo de un garante': 'Recibos de garante', 'No tengo': 'Sin garantía' },
+    pets: { Ninguna: 'Sin mascotas', Perro: 'Perro', Gato: 'Gato', Otra: 'Otra mascota' },
+    income: { 'Prefiero no decir': '', 'Hasta $1.000.000': 'Hasta $1M', '$1.000.000 a $2.000.000': '$1–2M', '$2.000.000 a $3.000.000': '$2–3M', 'Más de $3.000.000': 'Más de $3M' },
+  };
+  const hasSit = (s) => !!s && Object.values(s).some(Boolean);
+  const short = (s) => !hasSit(s) ? '' : [
+    s.guarantee && SHORT.guarantee[s.guarantee], s.incomeProof === 'No' && 'Sin recibos',
+    s.pets && SHORT.pets[s.pets], s.income && SHORT.income[s.income],
+  ].filter(Boolean).join(' · ');
+  const PROV = { published: 'Publicado', inferred: 'Inferido', missing: 'Falta' };
+  const TRY = [['2 amb en Palermo, con luz', H.query], ['Home office y Subte D', 'Monoambiente o 2 ambientes cerca del Subte D, con lugar para home office'], ['Con mascota en Congreso', '2 ambientes en Congreso que acepten perro']];
+  const WITH_REQS = H.listings.filter((l) => l.requirement).length;
+
+  /* ---------- Page pieces ---------- */
+  function headerHTML(extra = '') {
+    return `<header class="h-header">
+      <a class="h-logo" href="#" data-home aria-label="hausy, inicio">hausy</a>
+      <nav class="h-nav" aria-label="Principal"><a href="#" data-toast="Te llevaría a Cómo funciona">Cómo funciona</a><a href="#" data-toast="Te llevaría a Principios">Principios</a></nav>
+      <div class="h-actions">${extra}
+        <button class="btn wide-only" data-toast="Te llevaría al panel de inmobiliarias">Soy inmobiliaria</button>
+        <button class="btn" data-toast="Te llevaría a Ingresar con Google">Ingresar</button>
+        <button class="btn theme-btn" data-theme-toggle aria-label="Cambiar tema">${ICON.moon}</button>
+      </div></header>`;
+  }
+  // Which declared field each sample listing's verdict depends on (data.js verdicts assume the sample situation).
+  const NEEDS = { 1: 'guarantee', 2: 'pets', 3: 'guarantee', 4: 'pets', 5: 'income', 6: 'pets' };
+  const NEED_LABEL = { guarantee: 'tu garantía', pets: 'tus mascotas', income: 'tus ingresos' };
+  function cardHTML(l, sit) {
+    const need = NEEDS[l.rank];
+    const known = hasSit(sit) && (!need || sit[need]);
+    const verdict = known ? l.verdict : 'unknown';
+    const why = !hasSit(sit) ? '' : known ? l.reason : `Depende de ${NEED_LABEL[need]}: no lo declaraste.`;
+    const price = l.currency === 'USD'
+      ? `<span class="price">${l.price}</span><span class="per">/mes · ${l.approxArs}</span>`
+      : `<span class="price">${l.price}</span><span class="per">/mes</span>`;
+    const req = l.requirement
+      ? `<p class="req"><span class="prov" data-prov="published">Publicado</span><span>Pide: ${esc(l.requirement)}</span></p>`
+      : `<p class="req"><span class="prov" data-prov="missing">Falta</span><span>No publica requisitos</span></p>`;
+    return `<article class="card lc">
+      <div class="lc-top"><span class="badge" data-signal="${H.verdictSignal[verdict]}">${H.verdictLabel[verdict]}</span><span class="src">${l.managed ? 'Publicado en Hausy' : esc(l.source)}</span></div>
+      <h3>${esc(l.street)}</h3><p class="where">${esc(l.area ? l.area + ' · ' + l.barrio : l.barrio)}</p>
+      <p class="price-row">${price}</p><p class="facts">${l.amb} amb · ${l.m2} m²</p>
+      ${req}
+      ${why ? `<p class="why">${esc(why)}</p>` : ''}
+    </article>`;
+  }
+  function sitFormHTML(uid, s = {}) {
+    const radios = (key, legend, opts) => `<fieldset><legend>${legend}</legend><div class="opts">${opts.map((o) =>
+      `<label class="opt"><input type="radio" name="${uid}-${key}" value="${esc(o)}" ${s?.[key] === o ? 'checked' : ''} /><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
+    return `<div class="sf" data-sf="${uid}">
+      ${radios('guarantee', 'Garantía', O.guarantee)}
+      ${radios('incomeProof', '¿Podés comprobar tus ingresos?', O.incomeProof)}
+      ${radios('pets', 'Mascotas', O.pets)}
+      <div><label class="sel-label" for="${uid}-income">Ingresos mensuales</label>
+      <select class="select" id="${uid}-income"><option value="">Elegí una opción</option>${O.income.map((o) => `<option ${s?.income === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>
+    </div>`;
+  }
+  function readForm(root, uid) {
+    const v = (k) => root.querySelector(`input[name="${uid}-${k}"]:checked`)?.value || '';
+    const s = { guarantee: v('guarantee'), incomeProof: v('incomeProof'), pets: v('pets'), income: root.querySelector(`#${uid}-income`).value };
+    return hasSit(s) ? s : null;
+  }
+
+  function setDisclosure(panel, open) {
+    const from = panel.offsetHeight;
+    panel.style.height = 'auto';
+    const to = open ? panel.offsetHeight : 0;
+    panel.toggleAttribute('data-open', open);
+    panel.inert = !open;
+    if (reduce()) { panel.style.height = open ? 'auto' : '0px'; return; }
+    panel.style.height = from + 'px';
+    panel.offsetHeight; // start from the current height so a reversal is smooth
+    panel.style.height = to + 'px';
+    const done = (e) => {
+      if (e.target !== panel || e.propertyName !== 'height') return;
+      panel.removeEventListener('transitionend', done);
+      if (panel.hasAttribute('data-open')) panel.style.height = 'auto';
+    };
+    panel.addEventListener('transitionend', done);
+  }
+
+  // Places a fixed popover next to its trigger and points transform-origin at the trigger.
+  function place(pop, trigger, align = 'start') {
+    const r = trigger.getBoundingClientRect();
+    pop.style.maxHeight = '';
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = align === 'end' ? r.right - w : r.left;
+    left = Math.max(8, Math.min(left, innerWidth - w - 8));
+    const above = r.bottom + 8 + h > innerHeight - 8 && r.top - h - 8 > 8;
+    const top = above ? r.top - h - 8 : r.bottom + 8;
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    if (!above) pop.style.maxHeight = Math.max(220, innerHeight - top - 8) + 'px';
+    pop.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${above ? h + 'px' : '0px'}`;
+  }
+
+  /* ---------- Controller shared by the four variants ---------- */
+  // Owns landing ↔ results, the search, toasts and theme. Variants plug HTML into named slots.
+  function app(stage, v) {
+    const ctx = { sit: v.initialSit ?? null, view: 'landing', q: '', loading: false, stage, timers: new Set() };
+    const main = stage.querySelector('[data-main]');
+    const toastEl = stage.querySelector('.toast');
+    let toastTimer;
+    ctx.later = (fn, ms) => { const id = setTimeout(() => { ctx.timers.delete(id); fn(); }, ms); ctx.timers.add(id); return id; };
+    ctx.toast = (msg) => {
+      toastEl.textContent = msg; toastEl.setAttribute('data-show', '');
+      clearTimeout(toastTimer); toastTimer = ctx.later(() => toastEl.removeAttribute('data-show'), 2200);
+    };
+
+    const landingHTML = () => `<section class="hero">
+        <p class="eyebrow"><i></i>Alquileres en CABA</p>
+        <h1>Encontrá dónde <em>podés</em> alquilar.</h1>
+        <p class="lede">Contá qué buscás. Te mostramos primero los avisos que aceptan tu garantía.</p>
+        <form class="cc" data-search>
+          <label class="sr-only" for="q">Contá qué buscás</label>
+          <textarea id="q" rows="2" placeholder="Ej: 2 ambientes en Palermo, luminoso, hasta $850.000">${esc(ctx.q)}</textarea>
+          <div class="cc-row"><div class="cc-extra">${v.composerExtra?.(ctx) || ''}</div><button class="btn btn-primary" type="submit">Buscar →</button></div>
+        </form>
+        <div data-below>${v.belowComposer?.(ctx) || ''}</div>
+        <div class="try" data-try><span class="muted">Probá con</span>${TRY.map(([label, q]) => `<button class="chip" type="button" data-try-q="${esc(q)}">${label}</button>`).join('')}</div>
+      </section>
+      <section class="how" aria-labelledby="how-h"><h2 id="how-h" class="serif" style="font-size:28px">Cómo funciona</h2><ol>
+        <li><h3>Contás qué buscás</h3><p>Barrio, ambientes, presupuesto y lo que te importa, con tus palabras.</p></li>
+        <li><h3>Leemos los requisitos</h3><p>Cada aviso dice qué garantía acepta, si pide recibos y si admite mascotas.</p></li>
+        <li><h3>Ves dónde podés aplicar</h3><p>Separamos lo publicado de lo que inferimos y de lo que falta.</p></li>
+      </ol></section>`;
+    const resultsHTML = () => `<section class="res">
+        <div class="res-bar"><div><p class="label">Tu búsqueda</p><p class="res-q">${esc(ctx.q)}</p><div data-res-sit>${v.resultsSit?.(ctx) || ''}</div></div>
+          <button class="btn" data-restart>Empezar de nuevo</button></div>
+        <div data-res-top>${v.resultsTop?.(ctx) || ''}</div>
+        <p class="banner" data-banner role="status"></p>
+        <div class="grid" data-list></div>
+      </section>`;
+
+    ctx.renderList = () => {
+      const list = main.querySelector('[data-list]');
+      const banner = main.querySelector('[data-banner]');
+      if (!list) return;
+      if (ctx.loading && !list.children.length) {
+        list.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+        banner.textContent = 'Buscando avisos…';
+        return;
+      }
+      if (ctx.loading) { list.setAttribute('aria-busy', 'true'); banner.textContent = 'Actualizando con tu situación…'; return; }
+      list.removeAttribute('aria-busy');
+      list.innerHTML = H.listings.map((l) => cardHTML(l, ctx.sit)).join('');
+      banner.textContent = hasSit(ctx.sit)
+        ? `Con tu situación (${short(ctx.sit)}): ${H.stats.shown} avisos.` + (ctx.sit.guarantee ? ` ${H.stats.refused} quedaron afuera porque piden una garantía que no tenés.` : ' Sin tu garantía no podemos descartar ninguno.')
+        : `Sin datos de tu situación: ves todo. ${WITH_REQS} de ${H.stats.shown} avisos publican requisitos.`;
+    };
+    ctx.render = () => {
+      main.innerHTML = ctx.view === 'landing' ? landingHTML() : resultsHTML();
+      if (ctx.view === 'results') ctx.renderList();
+      v.afterRender?.(ctx);
+    };
+    // Re-renders the slots that show the applied situation, so what you see is what is applied.
+    ctx.refreshSlots = () => {
+      const set = (sel, html) => { const el = main.querySelector(sel); if (el) el.innerHTML = html; };
+      if (ctx.view === 'landing') { set('.cc-extra', v.composerExtra?.(ctx) || ''); set('[data-below]', v.belowComposer?.(ctx) || ''); }
+      else { set('[data-res-sit]', v.resultsSit?.(ctx) || ''); set('[data-res-top]', v.resultsTop?.(ctx) || ''); }
+      v.afterRender?.(ctx);
+    };
+    ctx.search = (q) => {
+      ctx.q = (q || '').trim() || H.query;
+      ctx.view = 'results'; ctx.loading = true;
+      ctx.render();
+      window.scrollTo({ top: 0 });
+      ctx.later(() => { ctx.loading = false; ctx.renderList(); }, 700);
+    };
+    ctx.rerun = () => {
+      if (ctx.view !== 'results') return;
+      ctx.loading = true; ctx.renderList();
+      ctx.later(() => { ctx.loading = false; ctx.renderList(); }, 700);
+    };
+    const tryStart = (q) => { if (!v.beforeSearch?.(ctx, q)) ctx.search(q); };
+
+    function onClick(e) {
+      const t = e.target.closest('button, a');
+      if (!t || !stage.contains(t)) return;
+      if (t.matches('a[href="#"]')) e.preventDefault();
+      if (t.dataset.toast) return ctx.toast(t.dataset.toast);
+      if (t.hasAttribute('data-theme-toggle')) {
+        const now = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = now === 'dark' ? 'light' : 'dark';
+        return;
+      }
+      if (t.hasAttribute('data-home') || t.hasAttribute('data-restart')) {
+        ctx.view = 'landing'; ctx.q = ''; ctx.render(); window.scrollTo({ top: 0 });
+        if (t.hasAttribute('data-restart')) main.querySelector('#q').focus({ preventScroll: true });
+        return;
+      }
+      if (t.dataset.tryQ) { main.querySelector('#q').value = t.dataset.tryQ; tryStart(t.dataset.tryQ); }
+    }
+    function onSubmit(e) {
+      if (!e.target.matches('[data-search]')) return;
+      e.preventDefault();
+      tryStart(main.querySelector('#q').value);
+    }
+    function onKey(e) {
+      if (e.target.id === 'q' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        e.preventDefault(); main.querySelector('[data-search]').requestSubmit();
+      }
+    }
+    stage.addEventListener('click', onClick);
+    stage.addEventListener('submit', onSubmit);
+    stage.addEventListener('keydown', onKey);
+    ctx.cleanup = () => { ctx.timers.forEach(clearTimeout); };
+    return ctx;
+  }
+  const shell = (headerExtra = '', after = '') => `${headerHTML(headerExtra)}${after}<div data-main></div><div class="toast" role="status" aria-live="polite"></div>`;
+
+  /* ---------- Variant 1 · En el composer ---------- */
+  const incomeText = (s) => {
+    if (!s?.income && !s?.incomeProof) return '';
+    const band = s.income && s.income !== 'Prefiero no decir' ? SHORT.income[s.income] : '';
+    const proof = s.incomeProof === 'Sí' ? 'comprobables' : s.incomeProof === 'No' ? 'sin recibos' : '';
+    return [band, proof].filter(Boolean).join(' · ') || 'Prefiero no decir';
+  };
+  function sitChipsHTML(ctx) {
+    const chip = (key, label, value) => value
+      ? `<span class="sc-filled"><button type="button" class="sc-main" data-pop="${key}" aria-haspopup="dialog" aria-expanded="false" aria-label="${label}: ${esc(value)}. Cambiar">${esc(value)}</button><button type="button" class="sc-x" data-clear="${key}" aria-label="Quitar ${label.toLowerCase()}">${ICON.x}</button></span>`
+      : `<button type="button" class="sc" data-pop="${key}" aria-haspopup="dialog" aria-expanded="false">+ ${label}</button>`;
+    const s = ctx.sit || {};
+    return `<div class="sit-chips" role="group" aria-label="Tu situación, opcional">
+      ${chip('guarantee', 'Garantía', s.guarantee)}${chip('pets', 'Mascotas', s.pets)}${chip('income', 'Ingresos', incomeText(s))}</div>`;
+  }
+  const v1 = {
+    name: 'En el composer',
+    axis: 'Ubicación: la situación como chips debajo del texto, cada uno con su popover',
+    render: () => shell('', '') + '<div class="pop" role="dialog" aria-modal="false" data-pop-el></div>',
+    composerExtra: sitChipsHTML,
+    resultsSit: (ctx) => `<div style="margin-top:10px">${sitChipsHTML(ctx)}</div>`,
+    setup(stage) {
+      const pop = stage.querySelector('[data-pop-el]');
+      let trigger = null, key = null;
+      const ctx = app(stage, v1);
+      const opts = { guarantee: ['Garantía', '¿Qué garantía tenés?', O.guarantee], pets: ['Mascotas', '¿Vivís con mascotas?', O.pets] };
+
+      function contentHTML() {
+        const s = ctx.sit || {};
+        if (key === 'income') {
+          return `<h2 id="pop-h">Ingresos</h2>
+            <p class="sel-label" style="margin-top:12px;font-weight:600;font-size:14px" id="proof-l">¿Podés comprobarlos?</p>
+            <div class="seg" role="group" aria-labelledby="proof-l">${O.incomeProof.map((o) => `<button type="button" class="opt-btn" data-proof="${o}" aria-pressed="${s.incomeProof === o}">${o}</button>`).join('')}</div>
+            <label class="sel-label" for="pop-income" style="font-weight:600;font-size:14px;display:block;margin-bottom:8px">Ingresos mensuales</label>
+            <select class="select" id="pop-income"><option value="">Elegí una opción</option>${O.income.map((o) => `<option ${s.income === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+            <div class="actions" style="margin-top:14px"><button type="button" class="btn btn-primary" data-done>Listo</button></div>`;
+        }
+        const [, q, list] = opts[key];
+        return `<h2 id="pop-h">${q}</h2><div class="opt-list" role="group" aria-labelledby="pop-h">${list.map((o) =>
+          `<button type="button" class="opt-btn" data-val="${esc(o)}" aria-pressed="${s[key] === o}">${esc(o)}${s[key] === o ? ICON.check : ''}</button>`).join('')}</div>`;
+      }
+      function open(btn) {
+        trigger = btn; key = btn.dataset.pop;
+        pop.setAttribute('aria-labelledby', 'pop-h');
+        pop.innerHTML = contentHTML();
+        place(pop, btn);
+        pop.setAttribute('data-open', '');
+        btn.setAttribute('aria-expanded', 'true');
+        requestAnimationFrame(() => (pop.querySelector('[aria-pressed="true"]') || pop.querySelector('button, select')).focus());
+      }
+      function close(returnFocus = true) {
+        if (!pop.hasAttribute('data-open')) return;
+        pop.removeAttribute('data-open');
+        const k = key; key = null;
+        const t = stage.querySelector(`[data-main] [data-pop="${k}"]`);
+        t?.setAttribute('aria-expanded', 'false');
+        if (returnFocus) (t || stage.querySelector(`[data-main] [data-pop]`))?.focus();
+      }
+      function update(patch, { closeAfter = false } = {}) {
+        ctx.sit = { guarantee: '', incomeProof: '', pets: '', income: '', ...(ctx.sit || {}), ...patch };
+        if (!hasSit(ctx.sit)) ctx.sit = null;
+        const k = key;
+        ctx.refreshSlots();
+        if (closeAfter) close();
+        else if (k) {
+          // The filled chip is wider and can wrap: re-anchor the open popover to it.
+          trigger = stage.querySelector(`[data-main] [data-pop="${k}"]`);
+          trigger?.setAttribute('aria-expanded', 'true');
+          if (trigger) place(pop, trigger);
+        }
+        // On results, a changed chip re-runs the search: the list always matches the chips.
+        if (ctx.view === 'results' && closeAfter) ctx.rerun();
+      }
+      pop.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.val) update({ [key]: b.dataset.val }, { closeAfter: true });
+        else if (b.dataset.proof) { update({ incomeProof: b.dataset.proof }); pop.querySelectorAll('[data-proof]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }
+        else if (b.hasAttribute('data-done')) { close(); if (ctx.view === 'results') ctx.rerun(); }
+      });
+      pop.addEventListener('change', (e) => { if (e.target.id === 'pop-income') update({ income: e.target.value }); });
+      pop.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const items = [...pop.querySelectorAll('.opt-list .opt-btn')];
+        const i = items.indexOf(document.activeElement);
+        if (i < 0) return;
+        e.preventDefault();
+        items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      });
+      const onStage = (e) => {
+        const b = e.target.closest('[data-pop], [data-clear]');
+        if (b?.dataset.pop) { const same = key === b.dataset.pop && pop.hasAttribute('data-open'); close(false); if (!same) open(b); return; }
+        if (b?.dataset.clear) {
+          const k = b.dataset.clear;
+          update(k === 'income' ? { income: '', incomeProof: '' } : { [k]: '' });
+          stage.querySelector(`[data-main] [data-pop="${k}"]`)?.focus();
+          if (ctx.view === 'results') ctx.rerun();
+          return;
+        }
+        if (pop.hasAttribute('data-open') && !pop.contains(e.target)) close(false);
+      };
+      const onKey = (e) => { if (e.key === 'Escape' && pop.hasAttribute('data-open')) { e.preventDefault(); close(); } };
+      const onMove = () => { if (pop.hasAttribute('data-open') && trigger?.isConnected) place(pop, trigger); };
+      const onFocusOut = (e) => { if (e.relatedTarget && !pop.contains(e.relatedTarget) && !e.relatedTarget.closest('[data-pop]')) close(false); };
+      stage.addEventListener('click', onStage);
+      document.addEventListener('keydown', onKey);
+      window.addEventListener('scroll', onMove, { passive: true });
+      window.addEventListener('resize', onMove);
+      pop.addEventListener('focusout', onFocusOut);
+      ctx.render();
+      return () => { ctx.cleanup(); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onMove); window.removeEventListener('resize', onMove); };
+    },
+  };
+
+  /* ---------- Variant 2 · Entrevista breve ---------- */
+  const STEPS = [
+    { key: 'guarantee', q: '¿Qué garantía tenés?', opts: O.guarantee },
+    { key: 'incomeProof', q: '¿Podés comprobar tus ingresos?', opts: O.incomeProof },
+    { key: 'pets', q: '¿Vivís con mascotas?', opts: O.pets },
+    { key: 'income', q: '¿Cuánto ganás por mes?', opts: O.income },
+  ];
+  const v2 = {
+    name: 'Entrevista breve',
+    axis: 'Secuencia: una pregunta por paso, avanza solo, termina buscando',
+    render: () => shell(),
+    belowComposer: (ctx) => hasSit(ctx.sit) ? `<p class="sit-line">Con tu situación: <b>${esc(short(ctx.sit))}</b><button class="link" type="button" data-iv-edit>Cambiar</button></p>` : '',
+    resultsSit: (ctx) => hasSit(ctx.sit)
+      ? `<p class="sit-line">Con tu situación: <b>${esc(short(ctx.sit))}</b><button class="link" type="button" data-iv-edit>Cambiar</button></p>`
+      : `<p class="sit-line">Sin datos de tu situación<button class="link" type="button" data-iv-edit>Contarla</button></p>`,
+    resultsTop: () => '<div data-iv-slot></div>',
+    setup(stage) {
+      let iv = null; // { step, answers, slot }
+      const ctx = app(stage, {
+        ...v2,
+        belowComposer: (c) => v2.belowComposer(c) + '<div data-iv-slot></div>',
+        // Buscar without a saved situation opens the interview; with one, it searches right away.
+        beforeSearch: (c, q) => {
+          if (iv) { finish(); return true; } // Buscar mid-interview searches with the answers so far
+          if (hasSit(c.sit)) return false;
+          c.q = q; start(); return true;
+        },
+      });
+      function start(answers = {}) {
+        const slot = stage.querySelector('[data-main] [data-iv-slot]');
+        iv = { step: 0, answers: { ...answers }, slot };
+        stage.querySelector('[data-try]')?.setAttribute('hidden', '');
+        slot.innerHTML = `<section class="card iv" aria-label="Tu situación">
+          <div class="iv-top"><button class="btn iv-back" type="button" data-iv-back aria-label="Pregunta anterior">${ICON.back}</button>
+            <p class="iv-prog" data-iv-prog aria-live="polite"></p><button class="link" type="button" data-iv-skip></button></div>
+          <div class="iv-bar" aria-hidden="true"><i data-iv-bar></i></div>
+          <div class="iv-step" data-iv-step></div></section>`;
+        paint(0);
+        slot.scrollIntoView({ block: 'nearest', behavior: reduce() ? 'auto' : 'smooth' });
+      }
+      function paint(dir) {
+        const s = STEPS[iv.step];
+        const slot = iv.slot;
+        slot.querySelector('[data-iv-back]').disabled = iv.step === 0;
+        slot.querySelector('[data-iv-prog]').textContent = `${iv.step + 1} de ${STEPS.length}`;
+        slot.querySelector('[data-iv-bar]').style.transform = `scaleX(${(iv.step + 1) / STEPS.length})`;
+        slot.querySelector('[data-iv-skip]').textContent = Object.values(iv.answers).some(Boolean) ? 'Buscar con lo que respondí' : 'Buscar sin esto';
+        const step = slot.querySelector('[data-iv-step]');
+        step.innerHTML = `<h2 tabindex="-1" id="iv-q">${s.q}</h2>${iv.step === 0 ? '<p class="sub">Cuatro toques. Te mostramos primero dónde podés aplicar.</p>' : ''}
+          <div class="iv-opts" role="group" aria-labelledby="iv-q">${s.opts.map((o) =>
+            `<button type="button" class="opt-btn" data-iv-val="${esc(o)}" aria-pressed="${iv.answers[s.key] === o}">${esc(o)}${iv.answers[s.key] === o ? ICON.check : ''}</button>`).join('')}</div>`;
+        if (dir) {
+          step.animate(reduce()
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ opacity: 0, transform: `translateX(${dir * 24}px)` }, { opacity: 1, transform: 'none' }],
+            { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+        }
+        if (dir || iv.step === 0) step.querySelector('h2').focus({ preventScroll: true });
+      }
+      function finish() {
+        const a = iv.answers;
+        ctx.sit = hasSit(a) ? { guarantee: '', incomeProof: '', pets: '', income: '', ...a } : null;
+        iv = null;
+        const q = stage.querySelector('[data-main] #q')?.value || ctx.q;
+        ctx.search(q);
+      }
+      stage.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-iv-edit')) {
+          if (ctx.view === 'landing') ctx.q = stage.querySelector('[data-main] #q').value;
+          start(ctx.sit || {});
+          return;
+        }
+        if (!iv) return;
+        if (b.dataset.ivVal !== undefined) {
+          iv.answers[STEPS[iv.step].key] = b.dataset.ivVal;
+          b.setAttribute('aria-pressed', 'true');
+          if (iv.step === STEPS.length - 1) return finish();
+          iv.step++; paint(1);
+        } else if (b.hasAttribute('data-iv-back') && iv.step > 0) { iv.step--; paint(-1); }
+        else if (b.hasAttribute('data-iv-skip')) finish();
+      });
+      const onKey = (e) => {
+        if (e.key === 'Escape' && iv) {
+          iv.slot.innerHTML = ''; iv = null;
+          stage.querySelector('[data-try]')?.removeAttribute('hidden');
+          stage.querySelector('[data-main] #q, [data-main] [data-restart]')?.focus();
+        }
+      };
+      document.addEventListener('keydown', onKey);
+      const baseRender = ctx.render;
+      ctx.render = () => { iv = null; baseRender(); };
+      ctx.render();
+      return () => { ctx.cleanup(); document.removeEventListener('keydown', onKey); };
+    },
+  };
+
+  /* ---------- Variant 3 · Después de la primera búsqueda ---------- */
+  const v3 = {
+    name: 'Después de la primera búsqueda',
+    axis: 'Momento: se pide en resultados, con un motivo concreto',
+    render: () => shell(),
+    belowComposer: (ctx) => hasSit(ctx.sit) ? `<p class="sit-line">Se aplica tu situación: <b>${esc(short(ctx.sit))}</b><button class="link" type="button" data-sit-clear>Quitar</button></p>` : '',
+    resultsTop(ctx) {
+      if (hasSit(ctx.sit) || ctx.prompt === 'dismissed') {
+        const line = hasSit(ctx.sit)
+          ? `<p class="sit-line">Tu situación: <b>${esc(short(ctx.sit))}</b><button class="link" type="button" data-p-open aria-expanded="false" aria-controls="p-form">Editar</button></p>`
+          : `<p class="sit-line">Sin datos de tu situación: ves todo.<button class="link" type="button" data-p-open aria-expanded="false" aria-controls="p-form">Completar</button></p>`;
+        return `<div>${line}${formDisc(ctx)}</div>`;
+      }
+      return `<section class="card prompt" aria-labelledby="p-h">
+        <p class="lead" id="p-h"><span class="count">${WITH_REQS} de estos ${H.stats.shown} avisos</span> publican requisitos de garantía, ingresos o mascotas. Contanos tu situación y te marcamos en cuáles calificás.</p>
+        <div class="actions"><button class="btn btn-primary" type="button" data-p-open aria-expanded="false" aria-controls="p-form">Contar mi situación</button><button class="btn btn-quiet" type="button" data-p-dismiss>Ahora no</button></div>
+        ${formDisc(ctx)}</section>`;
+    },
+    setup(stage) {
+      const ctx = app(stage, v3);
+      ctx.prompt = 'ask';
+      stage.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-p-open') || b.hasAttribute('data-p-cancel')) {
+          const btn = stage.querySelector('[data-p-open]');
+          const open = b.hasAttribute('data-p-open') && btn.getAttribute('aria-expanded') !== 'true';
+          btn.setAttribute('aria-expanded', String(open));
+          setDisclosure(stage.querySelector('#p-form'), open);
+          if (open) ctx.later(() => stage.querySelector('#p-form input')?.focus({ preventScroll: true }), 60);
+          else btn.focus();
+        } else if (b.hasAttribute('data-p-dismiss')) {
+          ctx.prompt = 'dismissed'; ctx.refreshSlots(); stage.querySelector('[data-p-open]').focus();
+        } else if (b.hasAttribute('data-p-save')) {
+          ctx.sit = readForm(stage, 'p');
+          ctx.prompt = hasSit(ctx.sit) ? 'ask' : 'dismissed';
+          ctx.refreshSlots(); ctx.rerun();
+          ctx.toast(hasSit(ctx.sit) ? 'Buscamos de nuevo con tu situación' : 'Buscamos de nuevo sin datos');
+        } else if (b.hasAttribute('data-sit-clear')) {
+          ctx.sit = null; ctx.refreshSlots(); ctx.toast('Quitamos tu situación');
+        }
+      });
+      ctx.render();
+      return ctx.cleanup;
+    },
+  };
+  function formDisc(ctx) {
+    return `<div class="disc" id="p-form" inert><div class="disc-inner">${sitFormHTML('p', ctx.sit)}
+      <div class="actions"><button class="btn btn-primary" type="button" data-p-save>Guardar y buscar</button><button class="btn btn-quiet" type="button" data-p-cancel>Cancelar</button></div></div></div>`;
+  }
+
+  /* ---------- Variant 4 · Ficha del inquilino ---------- */
+  const pillHTML = (sit, where) => `<button class="pill" type="button" data-pill="${where}" aria-haspopup="dialog" aria-expanded="false" ${hasSit(sit) ? '' : 'data-empty'}
+      aria-label="Tu legajo: ${hasSit(sit) ? esc(short(sit)) : 'sin datos, ves todo'}. Editar">
+      <span class="ic">${ICON.id.replace('<svg', '<svg class="id"')}${ICON.check.replace('<svg', '<svg class="ok"')}</span>
+      <span class="txt">${hasSit(sit) ? esc(short(sit)) : 'Sin datos: ves todo'}</span></button>`;
+  const v4 = {
+    name: 'Ficha del inquilino',
+    axis: 'Persistencia: un legajo siempre visible que muestra exactamente lo aplicado',
+    render: () => shell(pillHTML(null, 'h'), `<div class="legajo-bar">${pillHTML(null, 'b')}</div>`) + '<div class="pop" role="dialog" aria-labelledby="lg-h" data-lg></div>',
+    setup(stage) {
+      const ctx = app(stage, v4);
+      const pop = stage.querySelector('[data-lg]');
+      let trigger = null;
+      const visiblePill = () => [...stage.querySelectorAll('[data-pill]')].find((p) => p.offsetParent);
+      function syncPills(saved) {
+        stage.querySelectorAll('[data-pill]').forEach((p) => { p.outerHTML = pillHTML(ctx.sit, p.dataset.pill); });
+        if (saved) {
+          const p = visiblePill();
+          requestAnimationFrame(() => {
+            p?.setAttribute('data-saved', '');
+            ctx.later(() => p?.removeAttribute('data-saved'), 1400);
+          });
+        }
+      }
+      function open(btn) {
+        trigger = btn;
+        const applied = hasSit(ctx.sit);
+        pop.innerHTML = `<h2 id="lg-h">Tu legajo</h2><p class="sub">Lo usamos para marcar dónde calificás. No lo compartimos sin tu permiso.</p>
+          <div style="margin-top:16px">${sitFormHTML('lg', ctx.sit)}</div>
+          <div class="actions" style="margin-top:18px"><button class="btn btn-primary" type="button" data-lg-save>${ctx.view === 'results' ? 'Guardar y buscar' : 'Guardar'}</button>
+          ${applied ? '<button class="btn" type="button" data-lg-clear>Borrar datos</button>' : ''}<button class="btn btn-quiet" type="button" data-lg-cancel>Cancelar</button></div>`;
+        place(pop, btn, 'end');
+        pop.setAttribute('data-open', '');
+        btn.setAttribute('aria-expanded', 'true');
+        requestAnimationFrame(() => pop.querySelector('input:checked, input').focus());
+      }
+      function close(focus = true) {
+        if (!pop.hasAttribute('data-open')) return;
+        pop.removeAttribute('data-open');
+        const p = visiblePill();
+        p?.setAttribute('aria-expanded', 'false');
+        if (focus) p?.focus();
+      }
+      function commit(sit, msg) {
+        ctx.sit = sit;
+        close(false);
+        syncPills(true);
+        visiblePill()?.focus();
+        if (ctx.view === 'results') ctx.rerun();
+        ctx.toast(msg);
+      }
+      stage.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (b?.dataset.pill) { const was = pop.hasAttribute('data-open'); close(false); if (!was) open(b); return; }
+        if (b?.hasAttribute('data-lg-save')) return commit(readForm(pop, 'lg'), ctx.view === 'results' ? 'Legajo guardado. Buscamos de nuevo.' : 'Legajo guardado');
+        if (b?.hasAttribute('data-lg-clear')) return commit(null, ctx.view === 'results' ? 'Borramos tus datos. Ves todo.' : 'Borramos tus datos');
+        if (b?.hasAttribute('data-lg-cancel')) return close();
+        if (pop.hasAttribute('data-open') && !pop.contains(e.target)) close(false);
+      });
+      const onKey = (e) => { if (e.key === 'Escape' && pop.hasAttribute('data-open')) { e.preventDefault(); close(); } };
+      const onMove = () => { if (pop.hasAttribute('data-open') && trigger?.isConnected) place(pop, visiblePill() || trigger, 'end'); };
+      document.addEventListener('keydown', onKey);
+      window.addEventListener('resize', onMove);
+      window.addEventListener('scroll', onMove, { passive: true });
+      ctx.render();
+      return () => { ctx.cleanup(); document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onMove); window.removeEventListener('scroll', onMove); };
+    },
+  };
+
+  Proto.start({ title: 'Tu situación', replay: true, variants: [v1, v2, v3, v4] });
+})();
+</script>
+</body>
+</html>
