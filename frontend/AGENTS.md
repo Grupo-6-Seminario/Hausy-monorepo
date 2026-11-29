@@ -10,6 +10,10 @@ Keep hard search conditions in the backend contract; UI presentation does not si
 
 For visible changes, design actual loading, empty, error, success, disabled, hover, focus, and pressed states as applicable. Keep the existing shortlist usable during follow-up requests. Preserve keyboard operation, visible labels and focus, reduced motion, and fallback behavior when WebGPU or optional effects fail.
 
+## Design decisions
+
+Never ask the user to choose a design without visual examples. Build the options with the `prototype` skill, including each option's mobile variant, and ask once they can be compared side by side.
+
 ## Code and types
 
 Follow local component and styling conventions. Reuse installed components and dependencies before adding anything. Use theme tokens for coherent changes; palette, typography, and motion choices are governed by BADESIGN, the existing interface, and the approved scope.

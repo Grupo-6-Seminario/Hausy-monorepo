@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Check, List, Menu, Plus, Square, X } from 'lucide-react';
+import { ArrowRight, ArrowUpLeft, Check, List, Menu, Plus, Square, X } from 'lucide-react';
 import {
   KeyboardEvent,
   useCallback,
@@ -51,6 +51,7 @@ import { LandingDiscovery, LandingFunnel } from './landing-discovery';
 import { PromptLuminary } from './prompt-luminary';
 import { PropertyList } from './property-list';
 import { QualificationPanel } from './qualification-panel';
+import { ChatInterview, interviewOrder, SituationChips } from './chat-interview';
 import { SituationInterview, summarizeSituation } from './situation-interview';
 import { ThemeToggle } from './theme-toggle';
 
@@ -239,11 +240,13 @@ function SearchWorkspace() {
   // The account answered with saved answers, so confirmed ones go back to it.
   const [signedIn, setSignedIn] = useState(false);
   // The Entrevista breve; `first` when it offered itself after a search. `n`
-  // starts each opening from the answers declared at that moment.
+  // starts each opening from the answers declared at that moment; `ask` is
+  // the whole interview, or the one fact a chip asks again.
   const [interview, setInterview] = useState({
     open: false,
     first: false,
     n: 0,
+    ask: interviewOrder,
   });
   // It offers itself after the first results of a page, never again.
   const interviewOfferedRef = useRef(false);
@@ -360,11 +363,12 @@ function SearchWorkspace() {
       isEmpty(payload.qualification ?? {}) &&
       !loadSituation().skipped
     ) {
-      setInterview((current) => ({
-        open: true,
-        first: true,
-        n: current.n + 1,
-      }));
+      // One opened while the search ran keeps its question.
+      setInterview((current) =>
+        current.open
+          ? current
+          : { open: true, first: true, n: current.n + 1, ask: interviewOrder },
+      );
     }
   }, []);
 
@@ -792,8 +796,8 @@ function SearchWorkspace() {
       });
   }
 
-  function openInterview() {
-    setInterview((current) => ({ open: true, first: false, n: current.n + 1 }));
+  function openInterview(ask = interviewOrder) {
+    setInterview((current) => ({ open: true, first: false, n: current.n + 1, ask }));
   }
 
   function closeInterview() {
@@ -853,6 +857,23 @@ function SearchWorkspace() {
     factsState.kind === 'ready'
       ? summarizeSituation(shownQualification, factsState.facts)
       : '';
+  // In the workspace the interview is Hausy's: in the conversation, or above
+  // the phone's composer so it is answered with the sheet folded.
+  const chatInterview =
+    isWorkspace && interview.open && factsState.kind === 'ready' ? (
+      <ChatInterview
+        key={interview.n}
+        facts={factsState.facts}
+        ask={interview.ask}
+        initial={shownQualification}
+        layout={sheetOn ? 'edge' : 'chat'}
+        saved={!isEmpty(qualification)}
+        onDone={finishInterview}
+        onSkip={skipInterview}
+        onClear={clearSituationData}
+        returnFocus={situationLineRef}
+      />
+    ) : null;
 
   return (
     <main
@@ -951,6 +972,8 @@ function SearchWorkspace() {
             status={sheetStatus}
             dock={
               clarification && asking ? null : (
+                <>
+                {sheetOn ? chatInterview : null}
                 <search>
                   <form
                     className="query-form"
@@ -1019,10 +1042,13 @@ function SearchWorkspace() {
                               <button
                                 key={example.label}
                                 type="button"
-                                onPointerDown={(event) => event.preventDefault()}
+                                // Not onPointerDown: Safari on iOS drops the
+                                // tap when pointerdown is cancelled.
+                                onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => applyExample(example.query)}
                               >
                                 {example.label}
+                                <ArrowUpLeft aria-hidden="true" />
                               </button>
                             ))}
                           </fieldset>
@@ -1070,6 +1096,7 @@ function SearchWorkspace() {
                     ) : null}
                   </form>
                 </search>
+                </>
               )
             }
           >
@@ -1128,6 +1155,17 @@ function SearchWorkspace() {
                   </ul>
                 ) : null}
 
+                {factsState.kind === 'ready' ? (
+                  <ul className="criteria situation-list" aria-label="Tu situación">
+                    <SituationChips
+                      facts={factsState.facts}
+                      qualification={shownQualification}
+                      asking={interview.open}
+                      onAsk={(fact) => openInterview([fact])}
+                    />
+                  </ul>
+                ) : null}
+
                 <ol
                   className="conversation-log"
                   role="log"
@@ -1152,6 +1190,9 @@ function SearchWorkspace() {
                       onCard={referToCard}
                     />
                   ))}
+                  {chatInterview && !sheetOn ? (
+                    <li className="conversation-turn">{chatInterview}</li>
+                  ) : null}
                 </ol>
               </div>
             ) : null}
@@ -1310,7 +1351,7 @@ function SearchWorkspace() {
                   ref={situationLineRef}
                   type="button"
                   aria-expanded={interview.open}
-                  onClick={interview.open ? skipInterview : openInterview}
+                  onClick={interview.open ? skipInterview : () => openInterview()}
                 >
                   {situation ? (
                     'Editar'
@@ -1348,7 +1389,6 @@ function SearchWorkspace() {
             storageKey="hausy.workspace.conversation-width"
             property="--conversation-width"
             min={300}
-            fallback={380}
           />
         ) : null}
         {isWorkspace && (hasSearched || pending) ? (
@@ -1385,7 +1425,7 @@ function SearchWorkspace() {
                       type="button"
                       className={situation ? undefined : 'situation-add'}
                       aria-expanded={interview.open}
-                      onClick={interview.open ? skipInterview : openInterview}
+                      onClick={interview.open ? skipInterview : () => openInterview()}
                     >
                       {situation ? (
                         'Editar'
@@ -1405,17 +1445,6 @@ function SearchWorkspace() {
                       </>
                     )}
                   </p>
-                  <SituationInterview
-                    key={interview.n}
-                    open={interview.open}
-                    facts={factsState.facts}
-                    initial={shownQualification}
-                    saved={!isEmpty(qualification)}
-                    onDone={finishInterview}
-                    onSkip={skipInterview}
-                    onClear={clearSituationData}
-                    returnFocus={situationLineRef}
-                  />
                 </div>
               ) : null}
             </PropertyList>

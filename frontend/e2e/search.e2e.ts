@@ -93,7 +93,7 @@ test('welcome, shortlist and return to conversation remain usable', async ({
   );
   await openSearch(page);
   await expect(
-    page.getByRole('search').getByRole('button'),
+    page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }),
   ).toBeInViewport();
   await expectNoOverflow(page);
   await page.screenshot({
@@ -102,7 +102,7 @@ test('welcome, shortlist and return to conversation remain usable', async ({
     fullPage: true,
   });
   await page.getByRole('textbox').fill('Dos ambientes con luz y silencio en Palermo');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
   await expect(
     page.getByRole('heading', { name: 'Humboldt 1900', exact: true }),
   ).toBeVisible();
@@ -176,7 +176,7 @@ test('clarification survives reload and resumes the same search', async ({ page 
   });
   await openSearch(page);
   await page.getByRole('textbox', { name: '¿Qué estás buscando?' }).fill(question.request);
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
   await expect(page.getByRole('heading', { name: question.prompt })).toBeVisible();
   await expect(page.locator('form.query-form')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('clarification.png'), animations: 'disabled', fullPage: true });
@@ -208,7 +208,7 @@ test('the publication link records one intent and still opens the publication', 
 
   await openSearch(page);
   await page.getByRole('textbox').fill('Dos ambientes con luz en Palermo');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
   const contact = page.getByRole('link', { name: 'Ver en Zonaprop' });
   await expect(contact).toBeVisible();
@@ -258,7 +258,7 @@ test('a new turn is readable from its beginning in a long history', async ({
   await openSearch(page);
   for (let i = 1; i <= 3; i++) {
     await page.getByRole('textbox').fill('Priorizar luz natural');
-    await page.getByRole('search').getByRole('button').click();
+    await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
     await expect(
       page.getByRole('heading', { name: `Turno ${i}`, exact: true }),
     ).toBeAttached();
@@ -297,7 +297,7 @@ test('a failed request restores the query without requiring WebGPU', async ({
   await openSearch(page);
   await expect(page.locator('canvas')).toHaveAttribute('data-fallback', 'true');
   await page.getByRole('textbox').fill('Busco cerca del subte');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
   await expect(page.getByRole('alert')).toContainText('No pudimos conectarnos');
   await expect(page.getByRole('textbox')).toHaveValue('Busco cerca del subte');
   await expectNoOverflow(page);
@@ -368,7 +368,7 @@ test('sending fades the landing out while the workspace slides in', async ({
 
   const layers = morphLayers(page);
   const animations = pageAnimations(page);
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
   // Split: only the page cross-fades; nothing travels between the views.
   const names = await layers;
@@ -408,7 +408,7 @@ test('reduced motion sends without animating the view', async ({ page }) => {
   await page.getByRole('textbox').fill('Dos ambientes con luz en Palermo');
 
   const layers = morphLayers(page);
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
   expect(await layers).toEqual([]);
   await expect(
@@ -422,7 +422,7 @@ test('reduced motion stays usable after resize', async ({ page }) => {
   for (const width of [320, 768, 1180]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(
-      page.getByRole('search').getByRole('button'),
+      page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }),
     ).toBeInViewport();
     await expectNoOverflow(page);
   }
@@ -531,7 +531,7 @@ test('eligibility sections, the zero-results line and the declared qualification
   });
   await openSearch(page);
   await page.getByRole('textbox').fill('Alquiler en Palermo');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
   await expect(
     page.getByRole('heading', { name: /^Calificás · \d+$/ }),
@@ -587,13 +587,13 @@ test('eligibility sections, the zero-results line and the declared qualification
   // reason under a verdict the new answers were never assessed against. Now
   // an edit searches again, and the verdicts follow what the backend assessed.
   await page.getByRole('button', { name: 'Editar' }).click();
-  const interview = page.getByRole('dialog');
+  const interview = page.getByRole('region', { name: /\?$/ });
   await expect(
     interview.getByRole('button', { name: 'Propietaria' }),
   ).toHaveAttribute('aria-pressed', 'true');
   await interview.getByRole('button', { name: 'Seguro de caución' }).click();
   await expect(interview.getByText('2 de 4')).toBeVisible();
-  await interview.getByRole('button', { name: 'Listo' }).click();
+  await interview.getByRole('button', { name: 'Dejar acá' }).click();
   await expect(interview).toBeHidden();
   await expect.poll(() => bodies.length).toBe(2);
   expect(bodies.at(-1)?.qualification).toEqual({
@@ -639,7 +639,7 @@ test('an empty result names the listings eligibility hid and what would bring th
   await declare(page, { guarantee: ['none'] });
   await openSearch(page);
   await page.getByRole('textbox').fill('3 ambientes en Palermo hasta 1000 dólares');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
   await expect(
     page.getByText(
@@ -712,7 +712,7 @@ test('an empty search opens the listings that do not accept the searcher', async
   await page
     .getByRole('textbox')
     .fill('Departamento de 3 ambientes en Palermo hasta 1000 dólares');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
   // The label turns from "Ver…" to "Ocultar…"; the button stays the same.
   const toggle = page.getByRole('button', {

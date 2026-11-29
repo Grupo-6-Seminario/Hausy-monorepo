@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   dragVelocity,
+  halfSnap,
   nextSnap,
   rubberBand,
   settleSnap,
@@ -77,5 +78,31 @@ describe('dragVelocity', () => {
 
   it('is zero for a press that never moved in time', () => {
     expect(dragVelocity([{ y: 10, t: 5 }])).toBe(0);
+  });
+});
+
+// The half snap rests 45% down the sheet unless the title and chips would
+// leave the chat less than 140px above the composer.
+describe('halfSnap', () => {
+  it('rests 45% down a sheet with room for the chat', () => {
+    expect(halfSnap({ height: 772, peek: 652, dock: 70, chatTop: 150 })).toBe(
+      347,
+    );
+  });
+
+  it('rises on a short phone until the chat shows 140px', () => {
+    // 595 − 70 (composer) − 300 (handle, title, chips) − 140 = 85.
+    expect(halfSnap({ height: 595, peek: 475, dock: 70, chatTop: 300 })).toBe(
+      85,
+    );
+  });
+
+  it('stops at the top and never falls below the peek', () => {
+    expect(halfSnap({ height: 400, peek: 280, dock: 70, chatTop: 500 })).toBe(
+      0,
+    );
+    expect(halfSnap({ height: 772, peek: 120, dock: 70, chatTop: 0 })).toBe(
+      120,
+    );
   });
 });

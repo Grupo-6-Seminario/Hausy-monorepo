@@ -25,7 +25,7 @@ import type { Qualification } from '@/lib/types';
 import { prefersReducedMotion } from '@/lib/utils';
 
 // The Entrevista breve asks the catalog's facts in this order, one per step.
-const questions: Record<string, string> = {
+export const questions: Record<string, string> = {
   guarantee: '¿Qué garantía tenés?',
   income_documented: '¿Podés comprobar ingresos?',
   income_band: '¿Cuánto ganás por mes?',
@@ -52,11 +52,32 @@ const phrases: Record<string, string> = {
 };
 
 // "$2.000.000 a $3.000.000" reads "$2M a $3M".
-function optionLabel(fact: EligibilityFact, choice: EligibilityChoice) {
+export function optionLabel(fact: EligibilityFact, choice: EligibilityChoice) {
   return (
     shortLabels[`${fact.name}:${choice.value}`] ??
     choice.label.replace(/\$(\d+)\.000\.000/g, '$$$1M')
   );
+}
+
+// situationPhrase names one declared fact as the summary reads it ("caución",
+// "ingresos comprobables"), or null when nothing is declared for it.
+export function situationPhrase(
+  q: Qualification,
+  fact: EligibilityFact,
+): string | null {
+  const chosen = fact.choices.filter((c) =>
+    (q[fact.name] ?? []).includes(c.value),
+  );
+  if (chosen.length === 0) return null;
+  return chosen
+    .map((c) => {
+      const label = optionLabel(fact, c);
+      return (
+        phrases[`${fact.name}:${c.value}`] ??
+        label[0].toLowerCase() + label.slice(1)
+      );
+    })
+    .join(', ');
 }
 
 // summarizeSituation names a qualification in one line, in the catalog's
@@ -65,22 +86,9 @@ export function summarizeSituation(
   q: Qualification,
   facts: EligibilityFact[],
 ): string {
-  const parts = facts.flatMap((fact) => {
-    const chosen = fact.choices.filter((c) =>
-      (q[fact.name] ?? []).includes(c.value),
-    );
-    if (chosen.length === 0) return [];
-    return chosen
-      .map((c) => {
-        const label = optionLabel(fact, c);
-        return (
-          phrases[`${fact.name}:${c.value}`] ??
-          label[0].toLowerCase() + label.slice(1)
-        );
-      })
-      .join(', ');
-  });
-  const line = parts.join(' · ');
+  const line = facts
+    .flatMap((fact) => situationPhrase(q, fact) ?? [])
+    .join(' · ');
   return line && line[0].toUpperCase() + line.slice(1);
 }
 

@@ -207,7 +207,7 @@ test('starting over from a scrolled shortlist settles the wordmark on the new vi
     ),
   );
   await page.getByRole('textbox').fill('Dos ambientes con luz en Palermo');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
   await expect(
     page.getByRole('heading', { name: 'Humboldt 1', exact: true }),
   ).toBeVisible();

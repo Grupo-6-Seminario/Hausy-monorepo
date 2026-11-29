@@ -61,7 +61,7 @@ async function search(page: Page) {
     ),
   );
   await page.getByRole('textbox').fill('2 ambientes en Palermo');
-  await page.getByRole('search').getByRole('button').click();
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
   await expect(page.locator('#propiedad-10')).toBeAttached();
 }
 

@@ -291,9 +291,10 @@ describe('SearchExperience', () => {
     ).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Editar' }));
     // The interview starts from what was already declared.
-    const interview = screen.getByRole('dialog', {
-      name: '¿Qué garantía tenés?',
-    });
+    const interview = await within(screen.getByRole('log')).findByRole(
+      'region',
+      { name: '¿Qué garantía tenés?' },
+    );
     expect(
       within(interview).getByRole('button', { name: 'Propietaria' }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -1043,14 +1044,15 @@ describe('the situation', () => {
     await screen.findByText('Respuesta del agente.');
   }
 
-  it('offers the Entrevista breve once, then searches again with the answers', async () => {
+  it('asks in the conversation once, then searches again with the answers', async () => {
     const user = userEvent.setup();
     const fetchMock = echoTurns();
     vi.stubGlobal('fetch', withFacts(fetchMock));
     render(<SearchExperience />);
     await search(user);
 
-    const interview = await screen.findByRole('dialog', {
+    const log = screen.getByRole('log');
+    const interview = await within(log).findByRole('region', {
       name: '¿Qué garantía tenés?',
     });
     expect(within(interview).getByText('1 de 4')).toBeVisible();
@@ -1059,19 +1061,15 @@ describe('the situation', () => {
       within(interview).getByRole('button', { name: 'Seguro de caución' }),
     );
     // Each answer moves on by itself.
-    await within(interview).findByRole('heading', {
+    await within(log).findByRole('heading', {
       name: '¿Podés comprobar ingresos?',
     });
-    await user.click(within(interview).getByRole('button', { name: 'Sí' }));
-    await within(interview).findByRole('heading', {
-      name: '¿Cuánto ganás por mes?',
-    });
-    await user.click(
-      within(interview).getByRole('button', { name: '$2M a $3M' }),
-    );
-    await within(interview).findByRole('heading', { name: '¿Tenés mascotas?' });
-    expect(within(interview).getByText('4 de 4')).toBeVisible();
-    await user.click(within(interview).getByRole('button', { name: 'Perro' }));
+    await user.click(within(log).getByRole('button', { name: 'Sí' }));
+    await within(log).findByRole('heading', { name: '¿Cuánto ganás por mes?' });
+    await user.click(within(log).getByRole('button', { name: '$2M a $3M' }));
+    await within(log).findByRole('heading', { name: '¿Tenés mascotas?' });
+    expect(within(log).getByText('4 de 4')).toBeVisible();
+    await user.click(within(log).getByRole('button', { name: 'Perro' }));
 
     await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
     expect(sentBodies(fetchMock)[1]).toMatchObject({
@@ -1088,7 +1086,17 @@ describe('the situation', () => {
         'Caución · ingresos comprobables · perro · $2M a $3M',
       ),
     ).toBeVisible();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(log).queryByRole('region', { name: /\?$/ })).toBeNull();
+    // The answers join the search's chips, each one a way to change it.
+    const chips = within(screen.getByRole('list', { name: 'Tu situación' }));
+    for (const name of [
+      'Caución, cambiar garantía',
+      'Ingresos comprobables, cambiar ingresos comprobables',
+      '$2M a $3M, cambiar ingreso mensual',
+      'Perro, cambiar mascotas',
+    ]) {
+      expect(chips.getByRole('button', { name })).toBeVisible();
+    }
     // The same message went again; the log says why.
     expect(screen.getByText('de nuevo, con tu situación')).toBeVisible();
     expect(loadSituation().data).toEqual({
@@ -1096,6 +1104,81 @@ describe('the situation', () => {
       income_documented: ['yes'],
       income_band: ['2000000-3000000'],
       pets: ['dog'],
+    });
+  });
+
+  it('asks one answer again from its chip', async () => {
+    saveSituation({ guarantee: ['caucion'] });
+    const user = userEvent.setup();
+    const fetchMock = echoTurns();
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await search(user);
+    await user.click(
+      screen.getByRole('button', { name: 'Caución, cambiar garantía' }),
+    );
+
+    const interview = await within(screen.getByRole('log')).findByRole(
+      'region',
+      { name: '¿Qué garantía tenés?' },
+    );
+    expect(within(interview).queryByText(/de 4/)).toBeNull();
+    expect(
+      within(interview).getByRole('button', { name: 'Seguro de caución' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await user.click(
+      within(interview).getByRole('button', { name: 'Propietaria' }),
+    );
+
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
+    expect(sentBodies(fetchMock)[1].qualification).toEqual({
+      guarantee: ['propietaria'],
+    });
+  });
+
+  it('asks while the first search is still running, and keeps asking when it lands', async () => {
+    const user = userEvent.setup();
+    let finish: (response: Response) => void = () => {};
+    const fetchMock = echoTurns();
+    const echo = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (finish = resolve)),
+    );
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Alquiler en Palermo{Enter}');
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Sumar garantía' }),
+    );
+    const log = screen.getByRole('log');
+    await within(log).findByRole('region', { name: '¿Qué garantía tenés?' });
+
+    // The first results do not replace the question being answered.
+    await act(async () =>
+      finish(
+        Response.json({
+          reply: 'Respuesta del agente.',
+          listings: [
+            { ...sampleListing, rank: 1, eligibility: { state: 'eligible' } },
+          ],
+          qualification: {},
+        }),
+      ),
+    );
+    await screen.findByText('Respuesta del agente.');
+    const interview = within(log).getByRole('region', {
+      name: '¿Qué garantía tenés?',
+    });
+    expect(within(interview).queryByText(/de 4/)).toBeNull();
+
+    fetchMock.mockImplementation(echo);
+    await user.click(
+      within(interview).getByRole('button', { name: 'Seguro de caución' }),
+    );
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
+    expect(sentBodies(fetchMock)[1].qualification).toEqual({
+      guarantee: ['caucion'],
     });
   });
 
@@ -1140,22 +1223,29 @@ describe('the situation', () => {
       pets: ['dog'],
     });
     // Already declared: the results do not offer the interview again.
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(screen.getByRole('log')).queryByRole('region', { name: /\?$/ })).toBeNull();
   });
 
-  it('keeps "Saltar" undeclared and does not offer it again', async () => {
+  it('keeps "Ahora no" undeclared and does not offer it again', async () => {
     const user = userEvent.setup();
     const fetchMock = echoTurns();
     vi.stubGlobal('fetch', withFacts(fetchMock));
     const first = render(<SearchExperience />);
     await search(user);
-    const interview = await screen.findByRole('dialog');
-    await user.click(within(interview).getByRole('button', { name: 'Saltar' }));
+    const log = screen.getByRole('log');
+    const interview = await within(log).findByRole('region', { name: /\?$/ });
+    await user.click(
+      within(interview).getByRole('button', { name: 'Ahora no' }),
+    );
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(log).queryByRole('region', { name: /\?$/ })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Sumá tu garantía e ingresos' }),
     ).toHaveFocus();
+    // Each answer stays a chip away.
+    expect(
+      screen.getByRole('button', { name: 'Sumar garantía' }),
+    ).toBeVisible();
     expect(sentBodies(fetchMock)).toHaveLength(1);
     expect(loadSituation()).toEqual({ data: null, skipped: true });
 
@@ -1164,34 +1254,45 @@ describe('the situation', () => {
     window.sessionStorage.clear();
     render(<SearchExperience />);
     await search(user);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      within(screen.getByRole('log')).queryByRole('region', { name: /\?$/ }),
+    ).toBeNull();
   });
 
-  it('does not search again when "Listo" changes nothing', async () => {
+  it('does not search again when an answer changes nothing', async () => {
     saveSituation({ guarantee: ['caucion'] });
     const user = userEvent.setup();
     const fetchMock = echoTurns();
     vi.stubGlobal('fetch', withFacts(fetchMock));
     render(<SearchExperience />);
     await search(user);
-    await user.click(screen.getByRole('button', { name: 'Editar' }));
     await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Listo' }),
+      screen.getByRole('button', { name: 'Caución, cambiar garantía' }),
+    );
+    await user.click(
+      within(screen.getByRole('log')).getByRole('button', {
+        name: 'Seguro de caución',
+      }),
     );
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('log')).queryByRole('region', { name: /\?$/ }),
+      ).toBeNull(),
+    );
     expect(sentBodies(fetchMock)).toHaveLength(1);
   });
 
-  it('closes on Escape as "Saltar"', async () => {
+  it('closes on Escape as "Ahora no"', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('fetch', withFacts(echoTurns()));
     render(<SearchExperience />);
     await search(user);
-    await screen.findByRole('dialog');
+    const log = screen.getByRole('log');
+    await within(log).findByRole('region', { name: /\?$/ });
     await user.keyboard('{Escape}');
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(log).queryByRole('region', { name: /\?$/ })).toBeNull();
     expect(loadSituation().skipped).toBe(true);
   });
 
@@ -1209,7 +1310,7 @@ describe('the situation', () => {
       pets: ['dog'],
     });
     expect(screen.getByText('Caución · perro')).toBeVisible();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(screen.getByRole('log')).queryByRole('region', { name: /\?$/ })).toBeNull();
   });
 
   it('forgets everything on "Borrar mis datos" and searches without it', async () => {
@@ -1221,7 +1322,7 @@ describe('the situation', () => {
     await search(user);
     await user.click(screen.getByRole('button', { name: 'Editar' }));
     await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', {
+      await within(screen.getByRole('log')).findByRole('button', {
         name: 'Borrar mis datos',
       }),
     );
@@ -1279,6 +1380,21 @@ describe('the conversation column', () => {
     expect(localStorage.getItem('hausy.workspace.conversation-width')).toBe('300');
   });
 
+  it('opens at three eighths of the screen until the reader narrows it', async () => {
+    const user = userEvent.setup();
+    installStorage();
+    await search(user);
+    const handle = screen.getByRole('separator', {
+      name: 'Ancho de la conversación',
+    });
+
+    // 37.5% of 1600px.
+    expect(handle).toHaveAttribute('aria-valuenow', '600');
+    handle.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(handle).toHaveAttribute('aria-valuenow', '584');
+  });
+
   it('opens at the width this device kept, within the bounds', async () => {
     const user = userEvent.setup();
     installStorage({ 'hausy.workspace.conversation-width': '9000' });
@@ -1323,6 +1439,26 @@ describe('the phone workspace', () => {
 
   const sheetButton = () =>
     screen.getByRole('button', { name: /la conversación$/ });
+
+  it('asks the situation above the composer with the sheet folded', async () => {
+    clearSituation();
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(vi.fn().mockResolvedValue(answer('Diez opciones.', 10))),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+
+    const interview = await screen.findByRole('region', {
+      name: '¿Qué garantía tenés?',
+    });
+    expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+    expect(interview.closest('[inert]')).toBeNull();
+    expect(
+      within(interview).getByRole('button', { name: 'Propietaria' }),
+    ).toBeVisible();
+  });
 
   it('fits the header to a count of the selection and one menu', async () => {
     const user = userEvent.setup();

@@ -58,8 +58,8 @@ test('New searcher answers the amenities question and contacts a listing', async
     await expect(card).toBeVisible();
     // The first results offer the Entrevista breve to a new searcher.
     await page
-      .getByRole('dialog', { name: '¿Qué garantía tenés?' })
-      .getByRole('button', { name: 'Saltar' })
+      .getByRole('region', { name: '¿Qué garantía tenés?' })
+      .getByRole('button', { name: 'Ahora no' })
       .click();
   });
 
