@@ -24,6 +24,10 @@ type messageRequest struct {
 	// account when signed in. Optional: searching never requires it.
 	Qualification eligibility.Qualification  `json:"qualification,omitempty"`
 	Answer        *buyer.ClarificationAnswer `json:"answer,omitempty"`
+	// Remove takes requirements off the session's search, exactly as a turn
+	// returned them; Restore puts removed ones back. Each stands alone.
+	Remove  []buyer.Requirement `json:"remove,omitempty"`
+	Restore []buyer.Requirement `json:"restore,omitempty"`
 }
 
 // Qualifications stores what signed-in searchers declared and the fact catalog
@@ -63,7 +67,11 @@ func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalo
 		}
 
 		input.Message = strings.TrimSpace(input.Message)
-		if input.Answer == nil && input.Message == "" || input.Answer != nil && (input.Message != "" || input.SessionID == "") {
+		if (len(input.Remove) > 0 || len(input.Restore) > 0) && (input.Message != "" || input.Answer != nil || input.SessionID == "" || len(input.Remove) > 0 && len(input.Restore) > 0) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "Quitá o sumá una condición sin otro mensaje.", Code: "invalid_request"})
+			return
+		}
+		if input.Answer == nil && input.Message == "" && len(input.Remove) == 0 && len(input.Restore) == 0 || input.Answer != nil && (input.Message != "" || input.SessionID == "") {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "El mensaje no puede estar vacío."})
 			return
 		}
@@ -86,6 +94,12 @@ func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalo
 }
 
 func runTurn(ctx context.Context, agent buyer.Agent, input messageRequest, events buyer.Events) (*buyer.TurnResponse, error) {
+	switch {
+	case len(input.Remove) > 0:
+		return agent.HandleRemoval(ctx, input.SessionID, input.Remove, false, input.Qualification, events)
+	case len(input.Restore) > 0:
+		return agent.HandleRemoval(ctx, input.SessionID, input.Restore, true, input.Qualification, events)
+	}
 	if input.Answer != nil {
 		return agent.HandleClarification(ctx, input.SessionID, *input.Answer, input.Qualification, events)
 	}
@@ -110,6 +124,10 @@ func domainError(err error, catalog eligibility.Catalog) (int, errorResponse) {
 		return http.StatusBadRequest, errorResponse{Error: message, Code: invalid.Code, Field: "qualification." + invalid.Fact}
 	case errors.Is(err, buyer.ErrStaleClarification):
 		return http.StatusConflict, errorResponse{Error: "Esa pregunta ya no está activa. Volvé a la búsqueda.", Code: "stale_clarification"}
+	case errors.Is(err, buyer.ErrStaleRequirement):
+		return http.StatusConflict, errorResponse{Error: "Esa condición ya no está en la búsqueda.", Code: "stale"}
+	case errors.Is(err, buyer.ErrLastNeighborhood):
+		return http.StatusConflict, errorResponse{Error: "No puedo sacar el único barrio de la búsqueda.", Code: "last_neighborhood"}
 	case errors.Is(err, buyer.ErrPendingClarification):
 		return http.StatusConflict, errorResponse{Error: "Respondé o editá la pregunta pendiente antes de seguir.", Code: "pending_clarification"}
 	}

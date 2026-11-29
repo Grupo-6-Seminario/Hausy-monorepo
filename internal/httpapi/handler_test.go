@@ -28,6 +28,9 @@ func (noQuestions) HandleClarification(context.Context, string, buyer.Clarificat
 	return nil, buyer.ErrStaleClarification
 }
 func (noQuestions) PendingClarification(string) *clarification.Question { return nil }
+func (noQuestions) HandleRemoval(context.Context, string, []buyer.Requirement, bool, eligibility.Qualification, buyer.Events) (*buyer.TurnResponse, error) {
+	return nil, buyer.ErrStaleRequirement
+}
 
 type recordingAgent struct {
 	noQuestions
@@ -79,6 +82,9 @@ func (questionAgent) HandleClarification(_ context.Context, _ string, answer buy
 		return nil, buyer.ErrStaleClarification
 	}
 	return &buyer.TurnResponse{Reply: "Encontré hogares con dos dormitorios."}, nil
+}
+func (questionAgent) HandleRemoval(context.Context, string, []buyer.Requirement, bool, eligibility.Qualification, buyer.Events) (*buyer.TurnResponse, error) {
+	return nil, buyer.ErrPendingClarification
 }
 func (questionAgent) PendingClarification(string) *clarification.Question {
 	return &clarification.Question{ID: "q1", Kind: "search", Prompt: "¿Ambientes o dormitorios?"}
@@ -217,5 +223,87 @@ func TestHandlerLogsLateStreamFailureEvenAfterHTTP200(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "private provider response") {
 		t.Fatalf("provider response leaked into logs: %s", logs.String())
+	}
+}
+
+// removingAgent records the removal or restore it was asked for and streams
+// the turn as the buyer agent does.
+type removingAgent struct {
+	noQuestions
+	items   []buyer.Requirement
+	restore bool
+	err     error
+}
+
+func (a *removingAgent) HandleMessage(context.Context, string, string, eligibility.Qualification, buyer.Events) (*buyer.TurnResponse, error) {
+	return nil, errors.New("a removal is not a message")
+}
+
+func (a *removingAgent) HandleRemoval(_ context.Context, _ string, items []buyer.Requirement, restore bool, _ eligibility.Qualification, events buyer.Events) (*buyer.TurnResponse, error) {
+	a.items, a.restore = items, restore
+	if a.err != nil {
+		return nil, a.err
+	}
+	turn := buyer.TurnResponse{Reply: "Saqué esa condición. Ahora hay 2 avisos.", Requirements: []buyer.Requirement{{Type: "neighborhood", Value: "palermo"}}}
+	events.Results(turn)
+	events.Reply(turn.Reply)
+	return &turn, nil
+}
+
+func TestHandlerRoutesRemovalAndRestoreAndStreamsTheTurn(t *testing.T) {
+	light := []buyer.Requirement{{Type: "natural_light", Value: "high"}}
+	for _, tc := range []struct {
+		body    string
+		restore bool
+	}{
+		{`{"session_id":"s","remove":[{"type":"natural_light","value":"high"}]}`, false},
+		{`{"session_id":"s","restore":[{"type":"natural_light","value":"high"}]}`, true},
+	} {
+		agent := &removingAgent{}
+		handler := httpapi.NewHandler(agent, auth.NewLocal(auth.NewMemoryStore()), agency.NewMemoryCatalog(), nil)
+		request := httptest.NewRequest(http.MethodPost, "/api/messages", strings.NewReader(tc.body))
+		request.Header.Set("Accept", "application/x-ndjson")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK || !slices.Equal(agent.items, light) || agent.restore != tc.restore {
+			t.Fatalf("%s: got %d, items %v restore %v: %s", tc.body, response.Code, agent.items, agent.restore, response.Body.String())
+		}
+		var got []string
+		for _, e := range streamEvents(t, response.Body.String()) {
+			got = append(got, fmt.Sprint(e["type"]))
+		}
+		if !slices.Equal(got, []string{"results", "reply", "done"}) {
+			t.Fatalf("%s: stream %v", tc.body, got)
+		}
+	}
+}
+
+func TestHandlerRejectsMixedOrStaleRemovals(t *testing.T) {
+	for _, tc := range []struct {
+		body   string
+		err    error
+		status int
+		code   string
+	}{
+		{`{"session_id":"s","message":"hola","remove":[{"type":"natural_light","value":"high"}]}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"session_id":"s","answer":{"question_id":"q1"},"remove":[{"type":"natural_light","value":"high"}]}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"remove":[{"type":"natural_light","value":"high"}]}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"session_id":"s","remove":[{"type":"natural_light","value":"high"}],"restore":[{"type":"balcony","value":"yes"}]}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"session_id":"s","remove":[{"type":"natural_light","value":"high"}]}`, buyer.ErrStaleRequirement, http.StatusConflict, "stale"},
+		{`{"session_id":"s","restore":[{"type":"natural_light","value":"high"}]}`, buyer.ErrLastNeighborhood, http.StatusConflict, "last_neighborhood"},
+		{`{"session_id":"s","remove":[{"type":"natural_light","value":"high"}]}`, buyer.ErrPendingClarification, http.StatusConflict, "pending_clarification"},
+	} {
+		agent := &removingAgent{err: tc.err}
+		handler := httpapi.NewHandler(agent, auth.NewLocal(auth.NewMemoryStore()), agency.NewMemoryCatalog(), nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/messages", strings.NewReader(tc.body)))
+		var body errorBody
+		_ = json.NewDecoder(response.Body).Decode(&body)
+		if response.Code != tc.status || body.Code != tc.code || body.Error == "" {
+			t.Fatalf("%s: got %d %+v", tc.body, response.Code, body)
+		}
+		if tc.err == nil && agent.items != nil {
+			t.Fatalf("%s: an invalid request reached the agent", tc.body)
+		}
 	}
 }

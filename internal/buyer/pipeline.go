@@ -118,6 +118,7 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 	turns := append(slices.Clone(sess.turns), message)
 	previous := sess.plan
 	confirmed := slices.Clone(sess.confirmed)
+	withdrawn := sess.withdrawn
 	if resumed != nil {
 		turns = slices.Clone(resumed.turns)
 	}
@@ -146,6 +147,15 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 			a.mu.Lock()
 			sess.confirmed = confirmed
 			a.mu.Unlock()
+		}
+		// What the searcher removed stays off, however the plan was rebuilt;
+		// a new search starts over.
+		if err == nil && plan.Intent == "new_search" && len(withdrawn) > 0 {
+			a.mu.Lock()
+			sess.withdrawn = nil
+			a.mu.Unlock()
+		} else {
+			plan = withoutWithdrawn(plan, withdrawn)
 		}
 		// Without a branch the planner never read the request (the model is
 		// down or answered garbage), so there is no condition to question.
@@ -235,12 +245,20 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 		events.Results(TurnResponse{Qualification: q, Requirements: packet.Requirements, Listings: results, Relaxations: relaxations, HiddenIneligible: packet.Hidden, Ineligible: ineligible})
 	}
 	writerStarted := time.Now()
-	reply, err := p.writer.Write(ctx, packet, events.Reply)
-	writerOutcome = "generated"
-	if err != nil {
-		// The ranking is already done; a writer outage must not lose it.
-		reply = templateReply(packet)
-		writerOutcome = "fallback"
+	var reply string
+	if resumed != nil && resumed.edit != nil {
+		reply, writerOutcome = editReply(resumed.edit.restore, len(results), packet.Branches), "template"
+		if events.Reply != nil {
+			events.Reply(reply)
+		}
+	} else {
+		reply, err = p.writer.Write(ctx, packet, events.Reply)
+		writerOutcome = "generated"
+		if err != nil {
+			// The ranking is already done; a writer outage must not lose it.
+			reply = templateReply(packet)
+			writerOutcome = "fallback"
+		}
 	}
 	writerLevel := slog.LevelInfo
 	if writerOutcome == "fallback" {
@@ -253,6 +271,9 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 	sess.turns, sess.plan, sess.results = turns, plan, results
 	sess.qualification = mergeQualification(nil, q, catalog)
 	sess.relaxations, sess.hidden, sess.ineligible = relaxations, packet.Hidden, ineligible
+	if resumed != nil && resumed.edit != nil {
+		sess.withdrawn, sess.confirmed = resumed.edit.withdrawn, resumed.edit.confirmed
+	}
 	a.mu.Unlock()
 	turnOutcome = "success"
 	return &TurnResponse{Qualification: q, Reply: reply, Requirements: packet.Requirements, Listings: results, Relaxations: relaxations, HiddenIneligible: packet.Hidden, Ineligible: ineligible}, nil
