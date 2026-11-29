@@ -2215,6 +2215,91 @@
   line-height: 1.25rem;
 }
 
+/* A rent far under its barrio: one line in the card's ink, never a color. The
+   reason grows from the line on hover, focus or a tap. */
+.price-alert {
+  position: relative;
+  justify-self: start;
+}
+
+.price-alert button {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--input);
+  text-underline-offset: 4px;
+  transition: transform 160ms var(--motion-focus);
+}
+
+.price-alert button:active {
+  transform: scale(0.97);
+}
+
+.price-alert svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.price-alert [role='tooltip'] {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: min(260px, 80cqi);
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.97);
+  transform-origin: top left;
+  transition:
+    opacity 125ms ease-out,
+    transform 125ms var(--motion-focus);
+}
+
+.price-alert:is([data-open], :has(:focus-visible)) [role='tooltip'] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  transition-duration: 150ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .price-alert:hover [role='tooltip'] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .price-alert button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .price-alert [role='tooltip'] {
+    transform: none;
+  }
+}
+
 .card-verdict {
   margin: 0;
 }

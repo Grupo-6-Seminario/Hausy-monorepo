@@ -1,7 +1,7 @@
 'use client';
 
-import { ArrowUpRight, Check, House } from 'lucide-react';
-import { Fragment, useRef, useState } from 'react';
+import { ArrowUpRight, Check, CircleAlert, House } from 'lucide-react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { recordContactIntent, stableListingID } from '@/lib/contact-intent';
 import type { EligibilityFact } from '@/lib/eligibility-facts';
@@ -269,6 +269,48 @@ function reasonLines(
   return [...new Set(lines)];
 }
 
+// The one line a rent far under its barrio adds, in the card's own ink. Why
+// shows on hover or focus, or on a tap where nothing hovers.
+function PriceAlert({ pct, barrio }: { pct: number; barrio: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const tipID = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && ref.current?.contains(event.target))) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="price-alert" data-open={open || undefined}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-describedby={tipID}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <CircleAlert aria-hidden="true" />
+        Precio muy bajo para la zona
+      </button>
+      <span role="tooltip" id={tipID}>
+        {pct}% menos por m² que avisos parecidos en {barrio}. No pagues seña
+        sin ver la propiedad.
+      </span>
+    </div>
+  );
+}
+
 export function PropertyCard({
   listing,
   className,
@@ -294,6 +336,7 @@ export function PropertyCard({
     managed,
     qualitative_fit,
     image,
+    price_alert,
   } = listing;
   const barrio = requirementLabel({ type: 'neighborhood', value: neighborhood });
   const { street, place } = splitAddress(address, barrio);
@@ -455,6 +498,9 @@ export function PropertyCard({
 
       {metrics.length > 0 ? (
         <p className="property-metrics">{metrics.join(' · ')}</p>
+      ) : null}
+      {price_alert ? (
+        <PriceAlert pct={price_alert.below_median_pct} barrio={barrio} />
       ) : null}
 
       {eligibility && !qualifies ? (

@@ -64,6 +64,8 @@ type Result struct {
 	// Matched are the attributes that answer what the searcher asked for. The
 	// card shows only these; Attributes keeps the rest for a detail view.
 	Matched []listing.Attribute `json:"matched,omitempty"`
+	// PriceAlert is set when the rent is far under its barrio's price per m².
+	PriceAlert *listing.PriceAlert `json:"price_alert,omitempty"`
 }
 
 // Agent defines the communication interface between the user (or user-facing client) and the Buyer Agent.

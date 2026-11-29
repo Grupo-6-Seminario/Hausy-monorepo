@@ -322,6 +322,17 @@ func (p *pipeline) rank(ctx context.Context, plan intake.Plan, q eligibility.Qua
 		logger.LogAttrs(ctx, slog.LevelInfo, "buyer_candidates", slog.String("outcome", "success"),
 			slog.Int("branch", branchIndex), slog.Int("count", len(candidates)),
 			slog.Int64("duration_ms", time.Since(candidateStarted).Milliseconds()))
+		// The barrio's whole market, not the rents under the search's ceiling,
+		// sets what counts as cheap.
+		market, err := p.inventory.Candidates(ctx, search.Query{Neighborhoods: storedQuery.Neighborhoods, Operation: storedQuery.Operation})
+		if err != nil {
+			return nil, nil, nil, 0, nil, err
+		}
+		marketListings := make([]listing.Listing, len(market))
+		for i, c := range market {
+			marketListings[i] = c.Listing
+		}
+		alerts := listing.PriceAlerts(marketListings)
 		unconfirmed := 0
 		for _, c := range candidates {
 			if !statesAll(c.Listing, amenities) {
@@ -340,10 +351,10 @@ func (p *pipeline) rank(ctx context.Context, plan intake.Plan, q eligibility.Qua
 			verdict := eligibility.Assess(q, c.Listing, c.Rules, catalog)
 			if verdict.State == eligibility.Ineligible {
 				hidden++
-				refused = append(refused, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch)}, fit: fit(c.Listing, branch.PreferredAttributes)})
+				refused = append(refused, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch), PriceAlert: alerts[c.Listing.URL]}, fit: fit(c.Listing, branch.PreferredAttributes)})
 				continue
 			}
-			rows = append(rows, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch)}, section: section[verdict.State], fit: fit(c.Listing, branch.PreferredAttributes), requiredQualitative: qualitative, preferredQualitative: preferredQualitative, requiredAmenities: amenities})
+			rows = append(rows, scored{result: Result{Listing: c.Listing, Eligibility: &verdict, Matched: matched(c.Listing, branch), PriceAlert: alerts[c.Listing.URL]}, section: section[verdict.State], fit: fit(c.Listing, branch.PreferredAttributes), requiredQualitative: qualitative, preferredQualitative: preferredQualitative, requiredAmenities: amenities})
 		}
 		logger.LogAttrs(ctx, slog.LevelInfo, "buyer_eligibility", slog.Int("branch", branchIndex),
 			slog.Int("count", len(candidates)), slog.Int("hidden", hidden-previousHidden),

@@ -786,3 +786,32 @@ describe('PropertyCard for a listing the searcher does not qualify for', () => {
     ]);
   });
 });
+
+describe('PropertyCard price alert', () => {
+  const flagged: Listing = { ...sampleListing, price_alert: { below_median_pct: 56 } };
+
+  it('names a rent far under its barrio and says why on demand', async () => {
+    const user = userEvent.setup();
+    render(<PropertyCard listing={flagged} />);
+    const alert = screen.getByRole('button', { name: 'Precio muy bajo para la zona' });
+    expect(alert).toHaveAccessibleDescription(
+      '56% menos por m² que avisos parecidos en Palermo. No pagues seña sin ver la propiedad.',
+    );
+    expect(alert).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(alert);
+    expect(alert).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Escape}');
+    expect(alert).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(alert);
+    await user.click(document.body);
+    expect(alert).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('adds nothing to a card without an alert', () => {
+    render(<PropertyCard listing={sampleListing} />);
+    expect(screen.queryByRole('button', { name: /Precio muy bajo/ })).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});
