@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarjeta de resultado · Hausy</title>
+<script src="../shared/data.js"></script>
+<link rel="stylesheet" href="../shared/hausy.css">
+<link rel="stylesheet" href="../shared/picker.css">
+<style>
+html { scrollbar-gutter: stable; }
+html:has(dialog[open]) { overflow: hidden; }
+.icon-btn { width: 40px; padding: 0; }
+.icon-btn svg { width: 18px; height: 18px; }
+@media (pointer: coarse) { .icon-btn { width: 44px; } }
+
+.page { max-width: 960px; margin: 0 auto; padding: 32px 16px 128px; }
+@media (min-width: 640px) { .page { padding: 48px 24px 140px; } }
+.page-head h1 { font-size: clamp(30px, 6vw, 44px); letter-spacing: -0.01em; }
+.page-head > p { margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; font-size: 14px; }
+.situation { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; margin-top: 20px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); font-size: 14px; }
+.situation b { color: var(--primary); font-weight: 600; }
+
+.group { margin-top: 40px; }
+.group-title { display: flex; align-items: baseline; gap: 10px; font-size: 26px; margin-bottom: 14px; }
+.group-title .count { font: 500 13px/1 var(--font-mono); color: var(--muted-foreground); }
+
+.addr { font: 400 21px/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.sub { color: var(--muted-foreground); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.amount { font-size: 20px; white-space: nowrap; }
+.per { color: var(--muted-foreground); font-size: 13px; font-weight: 400; }
+.approx { display: block; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.approx abbr { text-decoration: none; }
+.exp { display: block; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.exp-miss { color: var(--signal-missing); }
+.source { color: var(--muted-foreground); font-size: 13px; }
+
+/* State icons: a fact you asked about is met, depends, or has to be asked. */
+.ico { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; }
+.ico svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ico[data-state='yes'] { background: var(--signal-evidence-surface); color: var(--signal-evidence); }
+.ico[data-state='cond'] { background: var(--signal-conditional-surface); color: var(--signal-conditional); }
+.ico[data-state='ask'] { background: var(--signal-missing-surface); color: var(--signal-missing); }
+
+/* Tick chips reuse the provenance language: solid = publicado, dashed = inferido, warm = falta. */
+.ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tick { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px 0 5px; border-radius: 6px; font: 500 12px/1 var(--font-mono); white-space: nowrap; }
+.tick svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tick[data-prov='published'] { background: var(--signal-evidence-surface); color: var(--signal-evidence); }
+.tick[data-prov='inferred'] { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }
+.tick[data-prov='missing'] { background: var(--signal-missing-surface); color: var(--signal-missing); }
+.tick[data-state='cond'] { background: var(--signal-conditional-surface); color: var(--signal-conditional); }
+
+.vdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+[data-verdict='qualifies'] .vdot { background: var(--signal-evidence); }
+[data-verdict='conditional'] .vdot { background: var(--signal-conditional); }
+[data-verdict='unknown'] .vdot { background: var(--signal-unknown); }
+
+/* ───────── 1 · Ficha técnica ───────── */
+.ft-head, .ft-main { display: grid; grid-template-columns: 96px minmax(0, 1fr) 136px 64px minmax(0, 1.25fr) auto; gap: 12px; align-items: center; }
+.ft-head { position: sticky; top: var(--header-height); z-index: 5; padding: 10px 16px; background: var(--background); border-bottom: 1px solid var(--border); font: 500 11px/1.2 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); }
+.ft-sec { padding: 22px 16px 8px; font: 400 19px/1.2 var(--font-serif); display: flex; gap: 10px; align-items: baseline; }
+.ft-sec .count { font: 500 12px/1 var(--font-mono); color: var(--muted-foreground); }
+.ft-list { list-style: none; margin: 0; padding: 0; }
+.ft-row { border-bottom: 1px solid var(--border); }
+.ft-main { padding: 16px; min-height: 96px; }
+.ft-v { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.25; }
+.ft-addr .addr { font-size: 18px; }
+.ft-price .amount { font-size: 17px; }
+.ft-size b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ft-size span { display: block; color: var(--muted-foreground); font-size: 13px; }
+.ft-act { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.ft-act .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
+@media (pointer: coarse) { .ft-act .btn { min-height: 44px; } }
+.ft-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; transition: transform 200ms var(--ease-out); }
+.ft-row[data-open] .ft-toggle svg { transform: rotate(180deg); }
+.ft-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms var(--ease-out); }
+.ft-row[data-open] .ft-more { grid-template-rows: 1fr; }
+.ft-more > div { min-height: 0; overflow: hidden; opacity: 0; transition: opacity 160ms ease-out; }
+.ft-row[data-open] .ft-more > div { opacity: 1; transition-delay: 40ms; }
+.ft-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; padding: 0 16px 18px calc(96px + 28px); }
+.qrow { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 10px; align-items: start; font-size: 14px; }
+.qrow .qlabel { font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qrow .qtext { grid-column: 2; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.ft-detail .source { grid-column: 1 / -1; }
+@media (hover: hover) and (pointer: fine) { .ft-row:hover { background: color-mix(in srgb, var(--card) 60%, transparent); } }
+@media (max-width: 860px) {
+  .ft-head { display: none; }
+  .ft-main { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'v price' 'addr price' 'size size' 'ticks ticks' 'act act'; gap: 8px 12px; align-items: start; }
+  .ft-v { grid-area: v; } .ft-addr { grid-area: addr; } .ft-price { grid-area: price; text-align: right; }
+  .ft-size { grid-area: size; display: flex; gap: 8px; align-items: baseline; } .ft-size span { display: inline; }
+  .ft-ticks { grid-area: ticks; } .ft-act { grid-area: act; justify-content: flex-start; }
+  .ft-detail { padding: 0 16px 18px; }
+}
+
+/* ───────── 2 · Evidencia primero ───────── */
+.ev-list { display: grid; gap: 14px; }
+.ev-card { padding: 18px 20px 20px; }
+.ev-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ev-top .eyebrow { letter-spacing: 0.08em; }
+.ev-checks { list-style: none; margin: 12px 0 0; padding: 0; display: grid; }
+.ev-check { display: grid; grid-template-columns: 22px 150px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
+.ev-check:first-child { border-top: 0; }
+.ev-label { font-weight: 600; font-size: 15px; }
+.ev-label small { display: block; font-weight: 400; color: var(--muted-foreground); font-size: 13px; }
+.ev-val { color: var(--muted-foreground); font-size: 14px; overflow-wrap: anywhere; }
+.ev-val q { color: var(--foreground); quotes: '“' '”'; }
+.ev-ask { margin-top: 6px; padding-left: 34px; color: var(--signal-missing); font-size: 14px; }
+@media (max-width: 640px) { .ev-ask { padding-left: 32px; } }
+.ev-prop { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px 20px; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
+.ev-facts { color: var(--muted-foreground); font-size: 14px; margin-top: 2px; }
+.ev-price { text-align: right; }
+@media (max-width: 640px) {
+  .ev-card { padding: 16px; }
+  .ev-check { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: 'i l p' 'i v v'; gap: 2px 10px; align-items: start; }
+  .ev-check .ico { grid-area: i; } .ev-label { grid-area: l; } .ev-check .prov { grid-area: p; } .ev-val { grid-area: v; }
+  .ev-label small { display: inline; margin-left: 4px; }
+  .ev-prop { grid-template-columns: minmax(0, 1fr) auto; }
+  .ev-prop .ev-cta { grid-column: 1 / -1; }
+  .ev-prop .ev-cta .btn { width: 100%; }
+}
+
+/* ───────── 3 · Comparador ───────── */
+.cmp-wrap { position: relative; }
+.cmp { display: grid; grid-template-columns: 128px repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(9, auto); column-gap: 12px; }
+.cmp-labels, .cmp-col { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; }
+.cmp-col { padding: 0 16px; }
+.cmp-col > *, .cmp-labels > * { padding: 11px 0; border-top: 1px solid var(--border); min-width: 0; }
+.cmp-col > :first-child, .cmp-labels > :first-child { border-top: 0; }
+.cmp-labels > * { font: 500 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); padding-top: 16px !important; }
+.cmp-col > :last-child { padding-bottom: 16px; }
+.cmp-col > :first-child { padding-top: 16px; }
+.cmp-h .eyebrow { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; letter-spacing: 0.08em; }
+.cmp-h .addr { font-size: 19px; }
+.cmp-cell { font-size: 14px; }
+.cmp-cell b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cmp-fact { display: flex; gap: 8px; align-items: flex-start; }
+.cmp-fact > div { min-width: 0; }
+.cmp-fact .prov { display: inline-block; margin-top: 4px; }
+.cmp-fact q { display: block; color: var(--muted-foreground); font-size: 13px; margin-top: 4px; quotes: '“' '”'; overflow-wrap: anywhere; }
+.cmp-fact .note { display: block; color: var(--muted-foreground); font-size: 13px; margin-top: 4px; }
+.best { display: block; margin-top: 4px; font: 500 11px/1.2 var(--font-mono); color: var(--primary); }
+.cmp-col .btn { width: 100%; }
+.cmp-dots { display: none; }
+.rest { margin-top: 36px; }
+.rest h2 { font-size: 24px; }
+.rest h3.rest-g { font: 500 12px/1.2 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); margin: 22px 0 6px; display: flex; gap: 8px; align-items: center; }
+.rl { list-style: none; margin: 0; padding: 0; }
+.rl li { display: grid; grid-template-columns: minmax(0, 1.2fr) 150px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.rl h4 { font: 400 17px/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.rl .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
+@media (pointer: coarse) { .rl .btn { min-height: 44px; } }
+@media (max-width: 860px) {
+  .cmp { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; margin: 0 -16px; padding: 0 16px 4px; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .cmp::-webkit-scrollbar { display: none; }
+  .cmp-labels { display: none; }
+  .cmp-col { display: block; flex: 0 0 min(84%, 340px); scroll-snap-align: start; }
+  .cmp-col > [data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; font: 500 11px/1.2 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+  .cmp-dots { display: flex; justify-content: center; gap: 6px; margin-top: 12px; }
+  .cmp-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: background-color 150ms ease; }
+  .cmp-dots span[data-on] { background: var(--primary); }
+  .rl li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'a p' 't t' 'c c'; gap: 8px 12px; }
+  .rl .rl-a { grid-area: a; } .rl .rl-p { grid-area: p; text-align: right; } .rl .ticks { grid-area: t; } .rl .rl-c { grid-area: c; }
+}
+
+/* ───────── 4 · Compacta + detalle ───────── */
+.cc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .cc-grid { grid-template-columns: minmax(0, 1fr); } }
+.cc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; width: 100%; padding: 14px 16px; text-align: left; cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); transition: transform 140ms var(--ease-out), border-color 150ms ease; }
+.cc:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .cc:hover { border-color: var(--input); } }
+.cc-top { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted-foreground); }
+.cc-top .vd { display: inline-flex; gap: 6px; align-items: center; }
+.cc .addr { font-size: 19px; }
+.cc-price { text-align: right; align-self: start; }
+.cc-price .amount { font-size: 17px; }
+.cc-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--muted-foreground); }
+.cc-ask { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--signal-missing-surface); color: var(--signal-missing); font: 500 12px/1 var(--font-mono); }
+.cc-more { margin-left: auto; color: var(--primary); font-weight: 500; }
+
+dialog.dp { position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0; width: min(460px, 100vw); height: 100dvh; max-width: none; max-height: none; background: var(--card); color: var(--foreground); border-left: 1px solid var(--border); box-shadow: -12px 0 40px var(--shadow-color); transform: translateX(100%); transition: transform 180ms var(--ease-out); }
+dialog.dp[data-state='open'] { transform: none; transition-duration: 280ms; }
+dialog.dp::backdrop { background: rgb(14 20 22 / 45%); opacity: 0; transition: opacity 180ms ease-out; }
+dialog.dp[data-state='open']::backdrop { opacity: 1; transition-duration: 240ms; }
+.dp-inner { display: flex; flex-direction: column; height: 100%; }
+.dp-grab { display: none; }
+.dp-head { display: flex; justify-content: space-between; gap: 12px; padding: 22px 22px 14px; border-bottom: 1px solid var(--border); }
+.dp-head h2 { font-size: 28px; overflow-wrap: anywhere; }
+.dp-close { flex: none; align-self: flex-start; }
+.dp-sec h3 .prov { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.dp-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 24px; display: grid; gap: 22px; align-content: start; }
+.dp-sec h3 { font: 500 11px/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); margin-bottom: 10px; }
+.dp-price .amount { font-size: 28px; }
+.dp-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.dp-facts .chip { font-variant-numeric: tabular-nums; }
+.dp-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dp-checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; }
+.dp-checks .l { font-weight: 600; font-size: 15px; }
+.dp-checks .t { grid-column: 2 / -1; color: var(--muted-foreground); font-size: 14px; overflow-wrap: anywhere; }
+.dp-req { font: 400 18px/1.35 var(--font-serif); }
+.dp-foot { display: flex; align-items: center; gap: 8px; padding: 14px 22px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.dp-foot .pos { font: 500 12px/1 var(--font-mono); color: var(--muted-foreground); margin-right: auto; }
+.dp-foot .btn-primary, .dp-foot .cta { margin-left: 4px; }
+@media (max-width: 720px) {
+  dialog.dp { inset: auto 0 0 0; width: 100%; height: auto; max-height: 88dvh; border-left: 0; border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; box-shadow: 0 -12px 40px var(--shadow-color); transform: translateY(100%); }
+  .dp-inner { max-height: 88dvh; }
+  .dp-grab { display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: var(--border); }
+  .dp-head { padding: 12px 18px 12px; } .dp-head h2 { font-size: 24px; }
+  .dp-body { padding: 16px 18px 20px; }
+  .dp-foot { padding-left: 18px; padding-right: 18px; flex-wrap: wrap; }
+  .dp-foot .cta { flex: 1 1 100%; order: 3; margin-left: 0; }
+  .dp-foot .cta .btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-more { transition: none; }
+  .ft-toggle svg { transition: none; }
+  dialog.dp, dialog.dp[data-state='open'] { transform: none; opacity: 0; transition: opacity 160ms ease-out; }
+  dialog.dp[data-state='open'] { opacity: 1; }
+  .cc:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const L = H.listings;
+
+  // ── Shared helpers ──
+  const num = (s) => (s ? Number(String(s).replace(/\D/g, '')) : 0);
+  const ars = (v) => '$ ' + v.toLocaleString('es-AR');
+  const ICON = {
+    yes: '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+    cond: '<svg viewBox="0 0 16 16"><path d="M8 4.2v4.6"/><path d="M8 11.6v.2"/></svg>',
+    ask: '<svg viewBox="0 0 16 16"><path d="M6.1 6.2a2 2 0 1 1 2.6 1.9c-.5.2-.7.6-.7 1.1v.4"/><path d="M8 11.8v.1"/></svg>',
+    chevron: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  };
+  const PROV = { published: 'Publicado', inferred: 'Inferido', missing: 'Falta' };
+  const STATE = { yes: 'Sí', cond: 'Depende', ask: 'A preguntar' };
+  const ASK = {
+    luz: ['Luz natural', 'Luz', 'cuánta luz tiene'],
+    gar: ['Garantía', 'Garantía', 'qué garantía pide'],
+    pet: ['Mascota', 'Perro', 'si acepta tu perro'],
+    inc: ['Ingresos', 'Ingresos', 'cuánto ingreso pide'],
+    req: ['Requisitos', 'Requisitos', 'qué requisitos pide'],
+  };
+  // What the agent read for each listing, against what you asked and declared.
+  // [ask, state, provenance, text]. Quotes are verbatim from the listing.
+  const CHECKS = {
+    1: [['luz', 'yes', 'published', '“luminoso”'], ['gar', 'yes', 'published', '“APTO GARANTIA FINAER”'], ['pet', 'ask', 'missing', 'El aviso no dice si acepta mascotas']],
+    2: [['luz', 'yes', 'published', '“Lindísimo y luminoso dos ambientes en alquiler en Cañitas”'], ['pet', 'yes', 'published', '“Acepta mascotas”'], ['gar', 'ask', 'missing', 'No dice qué garantía pide']],
+    3: [['luz', 'ask', 'missing', 'El aviso no habla de luz'], ['gar', 'yes', 'published', '“Acepta seguro de caución”'], ['pet', 'ask', 'missing', 'El aviso no dice si acepta mascotas']],
+    4: [['luz', 'yes', 'published', '“super luminoso”'], ['pet', 'cond', 'published', '“ACEPTA UNA MASCOTA PEQUEÑA”: decide la inmobiliaria'], ['gar', 'ask', 'missing', 'No dice qué garantía pide']],
+    5: [['luz', 'yes', 'published', '“Lindísimo y luminoso”'], ['inc', 'cond', 'published', 'Pide $ 2.550.000; tu banda llega a $ 3.000.000'], ['gar', 'yes', 'published', '“Acepta garantía propietaria o seguro de caución”'], ['pet', 'ask', 'missing', 'El aviso no dice si acepta mascotas']],
+    6: [['luz', 'yes', 'inferred', 'Por “balcón corrido con gran ventanal”'], ['pet', 'cond', 'published', '“Apto mascotas pequeñas”: decide la inmobiliaria'], ['gar', 'ask', 'missing', 'No dice qué garantía pide']],
+    7: [['luz', 'yes', 'published', '“disfruta de abundante luz natural”'], ['req', 'ask', 'missing', 'No publica requisitos']],
+    8: [['luz', 'yes', 'published', '“Luminoso living”'], ['req', 'ask', 'missing', 'No publica requisitos']],
+    9: [['luz', 'yes', 'published', '“2 amplios y luminosos”'], ['req', 'ask', 'missing', 'No publica requisitos']],
+    10: [['luz', 'yes', 'inferred', 'Lo deduce Hausy: el aviso no lo dice textual'], ['req', 'ask', 'missing', 'No publica requisitos']],
+  };
+  const checks = (l) => CHECKS[l.rank].map(([k, state, prov, text]) => ({ k, state, prov, text, label: ASK[k][0], short: ASK[k][1], phrase: ASK[k][2] }));
+  const toAsk = (l) => checks(l).filter((c) => c.state === 'ask').map((c) => c.short.toLowerCase());
+  const askPhrase = (l) => joinEs(checks(l).filter((c) => c.state === 'ask').map((c) => c.phrase));
+  const joinEs = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a.at(-1));
+  const sub = (l) => [l.area, l.barrio].filter(Boolean).join(' · ');
+  const facts = (l) => [`${l.amb} amb`, `${l.dorm} dorm`, l.banos ? `${l.banos} baño${l.banos > 1 ? 's' : ''}` : null, `${l.m2} m²`].filter(Boolean).join(' · ');
+  const monthArs = (l) => (l.currency === 'USD' ? num(l.approxArs) : num(l.price));
+  const verdictText = (l) => (l.verdict === 'conditional' ? l.conditionLabel : H.verdictLabel[l.verdict]);
+  const ico = (state) => `<span class="ico" data-state="${state}" role="img" aria-label="${STATE[state]}">${ICON[state]}</span>`;
+  const prov = (p) => `<span class="prov" data-prov="${p}">${PROV[p]}</span>`;
+  const tick = (c) => `<span class="tick" data-prov="${c.prov}" data-state="${c.state}" title="${c.label}: ${STATE[c.state]} · ${PROV[c.prov]}">${ICON[c.state]}${c.short}<span class="sr-only">: ${STATE[c.state]}, ${PROV[c.prov]}</span></span>`;
+  const priceHtml = (l, { exp = true } = {}) => `
+    <span class="price amount">${l.price}</span><span class="per"> /mes</span>
+    ${l.currency === 'USD' ? `<span class="approx">${l.approxArs} <abbr title="Estimado al cambio de hoy">estimado</abbr></span>` : ''}
+    ${exp ? (l.expensas ? `<span class="exp">+ ${l.expensas} expensas</span>` : '<span class="exp exp-miss">Expensas sin publicar</span>') : ''}`;
+  const cta = (l, extra = '') => l.managed
+    ? `<a class="btn btn-primary ${extra}" href="inquiry.html">Enviar consulta</a>`
+    : `<a class="btn ${extra}" href="https://www.zonaprop.com.ar/" target="_blank" rel="noopener">Ver en ${l.source} <span aria-hidden="true">↗</span></a>`;
+  const groups = () => ['qualifies', 'conditional', 'unknown'].map((v) => ({ v, items: L.filter((l) => l.verdict === v) }));
+
+  const header = () => `
+    <header class="h-header">
+      <a class="h-logo" href="#top" aria-label="hausy, inicio">hausy</a>
+      <nav class="h-actions" aria-label="Selección">
+        <a class="btn" href="#lista">Ver selección (${L.length})</a>
+        <button class="btn icon-btn" type="button" data-theme-toggle aria-label="Cambiar tema">${ICON.moon}</button>
+      </nav>
+    </header>`;
+  const intro = () => `
+    <div class="page-head" id="top">
+      <p class="eyebrow">Selección actual</p>
+      <h1 id="lista">${L.length} propiedades seleccionadas</h1>
+      <p class="muted">Ordenadas por si podés alquilarlas</p>
+      <div class="legend"><span class="muted">Origen del dato:</span>${prov('published')}${prov('inferred')}${prov('missing')}</div>
+      <p class="situation"><b>Tu situación</b><span>${H.situation.summary}</span></p>
+    </div>`;
+  const shell = (body) => `${header()}<main class="page">${intro()}${body}</main>`;
+
+  // ── 1 · Ficha técnica ──
+  function renderFicha() {
+    const row = (l) => {
+      const cs = checks(l);
+      const req = l.requirement ? `<div class="qrow"><span></span><span class="qlabel">Lo que pide el aviso ${prov('published')}</span><span class="qtext">${l.requirement}</span></div>` : '';
+      return `
+      <li class="ft-row" data-verdict="${l.verdict}">
+        <div class="ft-main">
+          <div class="ft-v"><span class="vdot"></span><span>${verdictText(l)}</span></div>
+          <div class="ft-addr"><h3 class="addr">${l.street}</h3><p class="sub">${sub(l)}</p></div>
+          <div class="ft-price">${priceHtml(l)}</div>
+          <div class="ft-size"><b>${l.m2} m²</b><span>${l.amb} amb${l.banos ? ` · ${l.banos} baño${l.banos > 1 ? 's' : ''}` : ''}</span></div>
+          <div class="ft-ticks ticks">${cs.map(tick).join('')}</div>
+          <div class="ft-act">
+            ${cta(l)}
+            <button class="btn icon-btn ft-toggle" type="button" aria-expanded="false" aria-controls="ft-more-${l.rank}" aria-label="Ver citas de ${l.street}">${ICON.chevron}</button>
+          </div>
+        </div>
+        <div class="ft-more" id="ft-more-${l.rank}" inert>
+          <div><div class="ft-detail">
+            ${cs.map((c) => `<div class="qrow">${ico(c.state)}<span class="qlabel">${c.label} ${prov(c.prov)}</span><span class="qtext">${c.text}</span></div>`).join('')}
+            ${req}
+            <p class="source">Publicado en ${l.source} · ${l.agency}</p>
+          </div></div>
+        </div>
+      </li>`;
+    };
+    const head = '<div class="ft-head" aria-hidden="true"><span>Veredicto</span><span>Dirección</span><span>Precio</span><span>Sup.</span><span>Lo que pediste</span><span>Ver</span></div>';
+    return shell(`<section class="group" aria-label="Resultados">${head}${groups().map((g) => `
+      <h2 class="ft-sec">${H.verdictLabel[g.v]} <span class="count">${g.items.length}</span></h2>
+      <ol class="ft-list">${g.items.map(row).join('')}</ol>`).join('')}</section>`);
+  }
+  function setupFicha(stage) {
+    const onClick = (e) => {
+      const b = e.target.closest('.ft-toggle');
+      if (!b) return;
+      const rowEl = b.closest('.ft-row');
+      const open = !rowEl.hasAttribute('data-open');
+      rowEl.toggleAttribute('data-open', open);
+      b.setAttribute('aria-expanded', String(open));
+      rowEl.querySelector('.ft-more').inert = !open;
+    };
+    stage.addEventListener('click', onClick);
+    return () => stage.removeEventListener('click', onClick);
+  }
+
+  // ── 2 · Evidencia primero ──
+  function renderEvidencia() {
+    const card = (l) => {
+      const asks = toAsk(l);
+      return `
+      <article class="card ev-card" data-verdict="${l.verdict}">
+        <div class="ev-top">
+          <p class="eyebrow">#${l.rank} · Lo que pediste</p>
+          <span class="badge" data-signal="${H.verdictSignal[l.verdict]}">${verdictText(l)}</span>
+        </div>
+        <ul class="ev-checks">
+          ${checks(l).map((c) => `<li class="ev-check">${ico(c.state)}<span class="ev-label">${c.label}<small>${STATE[c.state]}</small></span><span class="ev-val">${c.text.replace(/“([^”]+)”/g, '<q>$1</q>')}</span>${prov(c.prov)}</li>`).join('')}
+        </ul>
+        ${asks.length ? `<p class="ev-ask">Antes de visitar, preguntá ${askPhrase(l)}.</p>` : ''}
+        <div class="ev-prop">
+          <div><h3 class="addr">${l.street}</h3><p class="ev-facts">${sub(l)} · ${facts(l)}</p></div>
+          <div class="ev-price">${priceHtml(l)}</div>
+          <div class="ev-cta">${cta(l)}</div>
+        </div>
+      </article>`;
+    };
+    return shell(groups().map((g) => `
+      <section class="group"><h2 class="group-title">${H.verdictLabel[g.v]} <span class="count">${g.items.length}</span></h2>
+      <div class="ev-list">${g.items.map(card).join('')}</div></section>`).join(''));
+  }
+
+  // ── 3 · Comparador ──
+  function renderComparador() {
+    const top = L.filter((l) => l.verdict === 'qualifies').slice(0, 3);
+    const rest = L.filter((l) => !top.includes(l));
+    const total = (l) => monthArs(l) + num(l.expensas);
+    const cheapest = Math.min(...top.map(total));
+    const biggest = Math.max(...top.map((l) => l.m2));
+    const fact = (l, k) => {
+      const c = checks(l).find((x) => x.k === k);
+      if (!c) return '<span class="muted">—</span>';
+      const quote = /^“/.test(c.text) ? `<q>${c.text.replace(/[“”]/g, '')}</q>` : `<span class="note">${c.text}</span>`;
+      return `<div class="cmp-fact">${ico(c.state)}<div><b>${STATE[c.state]}</b> ${prov(c.prov)}${quote}</div></div>`;
+    };
+    const labels = ['', 'Alquiler', 'Expensas', 'Total por mes', 'Superficie', 'Luz natural', 'Garantía', 'Perro', ''];
+    const col = (l) => `
+      <article class="card cmp-col" data-verdict="${l.verdict}" aria-label="${l.street}">
+        <div class="cmp-h"><p class="eyebrow"><span class="vdot"></span>#${l.rank} · ${verdictText(l)}</p><h3 class="addr">${l.street}</h3><p class="sub">${sub(l)}</p></div>
+        <div class="cmp-cell" data-label="Alquiler">${priceHtml(l, { exp: false })}</div>
+        <div class="cmp-cell" data-label="Expensas">${l.expensas ? `<b>${l.expensas}</b>` : '<span class="exp-miss">Sin publicar</span>'}</div>
+        <div class="cmp-cell" data-label="Total por mes"><b>${l.currency === 'USD' ? '≈ ' : ''}${ars(total(l))}</b>${l.currency === 'USD' ? '<span class="approx">con el dólar estimado</span>' : ''}${total(l) === cheapest ? '<span class="best">la más barata</span>' : ''}</div>
+        <div class="cmp-cell" data-label="Superficie"><b>${l.m2} m²</b> <span class="muted">· ${l.amb} amb</span>${l.m2 === biggest ? '<span class="best">la más grande</span>' : ''}</div>
+        <div class="cmp-cell" data-label="Luz natural">${fact(l, 'luz')}</div>
+        <div class="cmp-cell" data-label="Garantía">${fact(l, 'gar')}</div>
+        <div class="cmp-cell" data-label="Perro">${fact(l, 'pet')}</div>
+        <div class="cmp-cell">${cta(l)}<p class="source" style="margin-top:8px">${l.agency}</p></div>
+      </article>`;
+    const restRow = (l) => `
+      <li data-verdict="${l.verdict}">
+        <div class="rl-a"><h4>${l.street}</h4><p class="sub">${sub(l)} · ${l.m2} m²</p></div>
+        <div class="rl-p">${priceHtml(l)}</div>
+        <div class="ticks">${checks(l).map(tick).join('')}</div>
+        <div class="rl-c">${cta(l)}</div>
+      </li>`;
+    const restGroups = ['conditional', 'unknown'].map((v) => ({ v, items: rest.filter((l) => l.verdict === v) }));
+    return shell(`
+      <section class="group" aria-labelledby="cmp-t">
+        <h2 class="group-title" id="cmp-t">Calificás <span class="count">${top.length} lado a lado</span></h2>
+        <div class="cmp-wrap">
+          <div class="cmp" tabindex="0" aria-label="Comparación de las ${top.length} que calificás">
+            <div class="cmp-labels" aria-hidden="true">${labels.map((t) => `<span>${t}</span>`).join('')}</div>
+            ${top.map(col).join('')}
+          </div>
+          <div class="cmp-dots" aria-hidden="true">${top.map((_, i) => `<span${i ? '' : ' data-on'}></span>`).join('')}</div>
+        </div>
+      </section>
+      <section class="rest" aria-labelledby="rest-t">
+        <h2 id="rest-t">Las otras ${rest.length}</h2>
+        ${restGroups.map((g) => `<h3 class="rest-g"><span class="vdot" style="background:var(--signal-${g.v === 'conditional' ? 'conditional' : 'unknown'})"></span>${H.verdictLabel[g.v]} · ${g.items.length}</h3><ul class="rl">${g.items.map(restRow).join('')}</ul>`).join('')}
+      </section>`);
+  }
+  function setupComparador(stage) {
+    const scroller = stage.querySelector('.cmp');
+    const dots = [...stage.querySelectorAll('.cmp-dots span')];
+    const cols = [...stage.querySelectorAll('.cmp-col')];
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.intersectionRatio > 0.6) dots.forEach((d, i) => d.toggleAttribute('data-on', cols[i] === en.target)); });
+    }, { root: scroller, threshold: [0.6] });
+    cols.forEach((c) => io.observe(c));
+    return () => io.disconnect();
+  }
+
+  // ── 4 · Compacta + detalle ──
+  function renderCompacta() {
+    const card = (l) => {
+      const asks = toAsk(l);
+      return `
+      <button class="cc" type="button" data-rank="${l.rank}" data-verdict="${l.verdict}" aria-haspopup="dialog">
+        <span class="cc-top"><span class="vd"><span class="vdot"></span>${verdictText(l)}</span><span class="mono">#${l.rank}</span></span>
+        <span><span class="addr" style="display:block">${l.street}</span><span class="sub" style="display:block">${sub(l)}</span></span>
+        <span class="cc-price">${priceHtml(l, { exp: false })}</span>
+        <span class="cc-foot"><span>${l.amb} amb · ${l.m2} m²</span>${asks.length ? `<span class="cc-ask">A preguntar: ${joinEs(asks)}</span>` : ''}<span class="cc-more">Detalle</span></span>
+      </button>`;
+    };
+    return shell(groups().map((g) => `
+      <section class="group"><h2 class="group-title">${H.verdictLabel[g.v]} <span class="count">${g.items.length}</span></h2>
+      <div class="cc-grid">${g.items.map(card).join('')}</div></section>`).join('') + `
+      <dialog class="dp" aria-labelledby="dp-title"><div class="dp-inner">
+        <div class="dp-grab" aria-hidden="true"></div>
+        <header class="dp-head"><div><p class="eyebrow" id="dp-eyebrow"></p><h2 id="dp-title"></h2><p class="sub" id="dp-sub"></p></div>
+          <button class="btn icon-btn dp-close" type="button" aria-label="Cerrar detalle">${ICON.close}</button></header>
+        <div class="dp-body" id="dp-body"></div>
+        <footer class="dp-foot">
+          <span class="pos" id="dp-pos"></span>
+          <button class="btn icon-btn" type="button" data-step="-1" aria-label="Anterior"><span aria-hidden="true">←</span></button>
+          <button class="btn icon-btn" type="button" data-step="1" aria-label="Siguiente"><span aria-hidden="true">→</span></button>
+          <span class="cta" id="dp-cta"></span>
+        </footer>
+      </div></dialog>`);
+  }
+  function setupCompacta(stage) {
+    const dlg = stage.querySelector('dialog.dp');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let idx = 0;
+    let opener = null;
+    let closing = 0;
+    const fill = (i) => {
+      idx = (i + L.length) % L.length;
+      const l = L[idx];
+      const asks = toAsk(l);
+      dlg.querySelector('#dp-eyebrow').textContent = `#${l.rank} · ${verdictText(l)}`;
+      dlg.querySelector('#dp-title').textContent = l.street;
+      dlg.querySelector('#dp-sub').textContent = sub(l);
+      dlg.querySelector('#dp-pos').textContent = `${idx + 1} de ${L.length}`;
+      dlg.querySelector('#dp-cta').innerHTML = cta(l, 'cta-btn');
+      dlg.querySelector('#dp-body').innerHTML = `
+        <section class="dp-sec dp-price"><h3>Precio</h3>${priceHtml(l)}</section>
+        <section class="dp-sec"><h3>La propiedad</h3><div class="dp-facts">${facts(l).split(' · ').map((f) => `<span class="chip">${f}</span>`).join('')}</div></section>
+        <section class="dp-sec"><h3>${l.verdict === 'unknown' ? 'Por qué está a confirmar' : 'Por qué ' + H.verdictLabel[l.verdict].toLowerCase()}</h3><p>${l.reason}</p></section>
+        <section class="dp-sec"><h3>Lo que pediste y declaraste</h3><ul class="dp-checks">${checks(l).map((c) => `<li>${ico(c.state)}<span class="l">${c.label} · ${STATE[c.state]}</span>${prov(c.prov)}<span class="t">${c.text}</span></li>`).join('')}</ul></section>
+        ${l.requirement ? `<section class="dp-sec"><h3>Lo que pide el aviso ${prov('published')}</h3><p class="dp-req">${l.requirement}</p></section>` : ''}
+        ${asks.length ? `<section class="dp-sec"><h3>Para confirmar</h3><p>Antes de visitar, preguntá ${askPhrase(l)}: el aviso no lo publica.</p></section>` : ''}
+        <p class="source">Publicado en ${l.source} · ${l.agency}</p>`;
+      dlg.querySelector('#dp-body').scrollTop = 0;
+    };
+    const open = (btn) => {
+      opener = btn;
+      clearTimeout(closing);
+      fill(L.findIndex((l) => l.rank === Number(btn.dataset.rank)));
+      if (!dlg.open) dlg.showModal();
+      void dlg.offsetWidth; // commit the closed transform before opening
+      dlg.dataset.state = 'open';
+      dlg.querySelector('.dp-close').focus();
+    };
+    const close = () => {
+      if (!dlg.open || !dlg.dataset.state) return;
+      delete dlg.dataset.state;
+      const done = () => { clearTimeout(closing); dlg.removeEventListener('transitionend', onEnd); if (!dlg.dataset.state) { dlg.close(); opener?.focus(); } };
+      const onEnd = (e) => { if (e.target === dlg) done(); };
+      dlg.addEventListener('transitionend', onEnd);
+      closing = setTimeout(done, reduce.matches ? 200 : 240);
+    };
+    const onClick = (e) => {
+      const card = e.target.closest('.cc');
+      if (card) return open(card);
+      if (e.target === dlg || e.target.closest('.dp-close')) return close();
+      const step = e.target.closest('[data-step]');
+      if (step) {
+        fill(idx + Number(step.dataset.step));
+        opener = stage.querySelector(`.cc[data-rank="${L[idx].rank}"]`);
+      }
+    };
+    const onCancel = (e) => { e.preventDefault(); close(); };
+    stage.addEventListener('click', onClick);
+    dlg.addEventListener('cancel', onCancel);
+    return () => { clearTimeout(closing); stage.removeEventListener('click', onClick); if (dlg.open) dlg.close(); };
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-theme-toggle]')) return;
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+
+  const style = document.createElement('style');
+  style.textContent = '.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}';
+  document.head.append(style);
+
+  Proto.start({
+    title: 'Tarjeta de resultado',
+    replay: true,
+    variants: [
+      { name: 'Ficha técnica', axis: 'Densidad: filas de ~120px con columnas fijas', render: renderFicha, setup: setupFicha },
+      { name: 'Evidencia primero', axis: 'Jerarquía: lo que pediste arriba, la propiedad abajo', render: renderEvidencia },
+      { name: 'Comparador', axis: 'Layout: top 3 lado a lado, resto en lista', render: renderComparador, setup: setupComparador },
+      { name: 'Compacta + detalle', axis: 'Interacción: tarjeta chica, panel con todo', render: renderCompacta, setup: setupCompacta },
+    ],
+  });
+})();
+</script>
+</body>
+</html>

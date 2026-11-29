@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refinamiento · Hausy</title>
+<script src="../shared/data.js"></script>
+<link rel="stylesheet" href="../shared/hausy.css">
+<link rel="stylesheet" href="../shared/picker.css">
+<style>
+html { scrollbar-gutter: stable; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon-btn { width: 40px; padding: 0; }
+.icon-btn svg { width: 18px; height: 18px; }
+@media (pointer: coarse) { .icon-btn { width: 44px; } }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .app { grid-template-columns: 380px minmax(0, 1fr); } }
+
+/* Sidebar: the conversation stays primary. */
+.side { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--card) 45%, var(--background)); }
+@media (min-width: 1024px) { .side { position: sticky; top: var(--header-height); height: calc(100dvh - var(--header-height)); border-bottom: 0; border-right: 1px solid var(--border); } }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 20px 20px 10px; }
+.side-head h2 { font-size: 24px; }
+.link { border: 0; background: none; padding: 0; color: var(--primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 15px; min-height: 24px; }
+@media (pointer: coarse) { .link { min-height: 44px; } }
+.crit { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 14px; }
+.crit .chip { background: var(--card); }
+.crit .chip[data-pref] { border-style: dashed; }
+.chip-x { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: -8px; border: 0; border-radius: 50%; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: transform 140ms var(--ease-out), background-color 150ms ease; }
+.chip-x svg { width: 12px; height: 12px; }
+.chip-x:active { transform: scale(0.9); }
+@media (hover: hover) and (pointer: fine) { .chip-x:hover { background: var(--muted); color: var(--foreground); } }
+@media (pointer: coarse) { .crit .chip { min-height: 44px; } .chip-x { width: 36px; height: 36px; } }
+.chip-enter { animation: chip-in 180ms var(--ease-out) both; }
+.chip-leave { animation: chip-out 140ms var(--ease-out) both; }
+@keyframes chip-in { from { opacity: 0; transform: scale(0.95); } }
+@keyframes chip-out { to { opacity: 0; transform: scale(0.95); } }
+.merge-note { padding: 0 20px 14px; margin-top: -4px; font-size: 13px; color: var(--muted-foreground); }
+
+.convo { flex: 1; overflow-y: auto; padding: 14px 20px; border-top: 1px solid var(--border); display: grid; gap: 16px; align-content: start; }
+@media (max-width: 1023px) { .convo { max-height: 340px; } }
+.msg .who { display: block; font: 500 11px/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); margin-bottom: 6px; }
+.msg.user { justify-self: end; max-width: 88%; text-align: left; }
+.msg.user .who { text-align: right; }
+.msg.user p { padding: 10px 14px; border-radius: 14px; background: var(--muted); }
+.msg.bot p + p, .msg.bot p + h4, .msg.bot h4 + p { margin-top: 8px; }
+.msg.bot h4 { font: 600 15px/1.3 var(--font-sans); }
+.msg.bot { font-size: 15px; }
+.msg-enter { animation: msg-in 220ms var(--ease-out) both; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(6px); } }
+.typing { color: var(--muted-foreground); }
+
+.composer { padding: 14px 16px 16px; border-top: 1px solid var(--border); }
+.composer label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+.composer textarea { display: block; width: 100%; min-height: 64px; resize: none; padding: 12px 14px; border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--card); line-height: 1.4; }
+.composer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; }
+.hint { font-size: 13px; color: var(--muted-foreground); }
+.sugs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sug { cursor: pointer; font-size: 13px; color: var(--muted-foreground); background: transparent; transition: transform 140ms var(--ease-out), border-color 150ms ease; text-align: left; }
+.sug:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .sug:hover { border-color: var(--input); color: var(--foreground); } }
+@media (pointer: coarse) { .sug { min-height: 44px; } }
+.composer[data-busy] textarea { opacity: 0.6; }
+
+/* Main list */
+.main { padding: 28px 16px 140px; min-width: 0; }
+@media (min-width: 640px) { .main { padding: 40px clamp(24px, 4vw, 56px) 140px; } }
+.main-inner { max-width: 880px; }
+.main h1 { font-size: clamp(30px, 5vw, 42px); }
+.status { min-height: 24px; margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 15px; }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--primary); animation: spin 700ms linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.list { margin-top: 18px; transition: opacity 200ms ease-out; }
+.list[aria-busy='true'] { opacity: 0.55; }
+.list-fade { animation: fade 180ms ease-out both; }
+@keyframes fade { from { opacity: 0; } }
+.gh { display: flex; align-items: baseline; gap: 10px; font-size: 24px; padding-top: 26px; padding-bottom: 10px; }
+.gh:first-child { padding-top: 0; }
+.gh .count { font: 500 13px/1 var(--font-mono); color: var(--muted-foreground); }
+.rc { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 14px 18px; }
+.rc + .rc { margin-top: 10px; }
+.rc-rank { font: 500 13px/1 var(--font-mono); color: var(--muted-foreground); padding-top: 6px; }
+.rc-cond { font-size: 13px; color: var(--signal-conditional); margin-bottom: 2px; }
+.rc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.addr { font: 400 20px/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.sub { color: var(--muted-foreground); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.rc .ticks { margin-top: 8px; }
+.rc-side { text-align: right; display: flex; gap: 16px; align-items: center; align-self: center; }
+.amount { font-size: 18px; white-space: nowrap; }
+.per { color: var(--muted-foreground); font-size: 13px; }
+.approx, .exp { display: block; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.approx abbr { text-decoration: none; }
+.exp-miss { color: var(--signal-missing); }
+.rc-side .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
+@media (pointer: coarse) { .rc-side .btn { min-height: 44px; } }
+.mark-new { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--accent); color: var(--accent-foreground); font: 500 12px/1 var(--font-mono); }
+.mark-moved { font: 500 12px/1 var(--font-mono); color: var(--muted-foreground); }
+@media (max-width: 640px) {
+  .rc { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 16px; }
+  .rc-rank { grid-column: 1 / -1; padding-top: 0; }
+  .rc-side { grid-column: 1 / -1; justify-content: space-between; align-items: end; text-align: left; flex-wrap: wrap; gap: 10px; }
+}
+
+.ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tick { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px 0 5px; border-radius: 6px; font: 500 12px/1 var(--font-mono); white-space: nowrap; }
+.tick svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tick[data-prov='published'] { background: var(--signal-evidence-surface); color: var(--signal-evidence); }
+.tick[data-prov='inferred'] { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }
+.tick[data-prov='missing'] { background: var(--signal-missing-surface); color: var(--signal-missing); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
+
+/* 1 · Diff summary */
+.diff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); animation: msg-in 220ms var(--ease-out) both; }
+.diff b { font-weight: 600; }
+.diff .btn { min-height: 34px; font-size: 14px; }
+@media (pointer: coarse) { .diff .btn { min-height: 44px; } }
+.diff-out { flex-basis: 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; color: var(--muted-foreground); }
+.diff-out b { color: var(--foreground); font-weight: 500; }
+
+/* 3 · Cut tabs */
+.cuts { position: relative; display: flex; gap: 6px; margin-top: 16px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.cuts::-webkit-scrollbar { display: none; }
+.cut { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent; color: var(--muted-foreground); cursor: pointer; font-size: 14px; white-space: nowrap; transition: transform 140ms var(--ease-out); }
+.cut:active { transform: scale(0.97); }
+.cut[aria-selected='true'] { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+.cut .n { font: 500 12px/1 var(--font-mono); opacity: 0.8; }
+@media (hover: hover) and (pointer: fine) { .cut:hover:not([aria-selected='true']) { border-color: var(--input); color: var(--foreground); } }
+@media (pointer: coarse) { .cut { min-height: 44px; } }
+.cut-diff { margin-top: 10px; font-size: 14px; color: var(--muted-foreground); }
+
+/* 4 · Empty state that proposes */
+.empty { padding: 28px 24px; border: 1px dashed var(--input); border-radius: var(--radius-card); }
+.empty h2 { font-size: clamp(24px, 4vw, 30px); max-width: 28ch; }
+.empty > p { margin-top: 10px; color: var(--muted-foreground); max-width: 60ch; }
+.relax { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.relax button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-height: 72px; padding: 14px 16px; text-align: left; cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); transition: transform 140ms var(--ease-out), border-color 150ms ease; }
+.relax button:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .relax button:hover { border-color: var(--primary); } }
+.relax .what { font-weight: 600; }
+.relax .gain { font: 500 13px/1.2 var(--font-mono); color: var(--primary); }
+.empty .back { margin-top: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-enter, .chip-leave, .msg-enter, .diff { animation-name: fade; }
+  .chip-leave { animation-name: fade-out; }
+  .spin { animation: none; border-top-color: var(--border); }
+  .cut:active, .relax button:active, .sug:active { transform: none; }
+}
+@keyframes fade-out { to { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  const EASE_IO = 'cubic-bezier(0.77, 0, 0.175, 1)';
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const num = (s) => (s ? Number(String(s).replace(/\D/g, '')) : 0);
+  const ars = (v) => '$\u00a0' + v.toLocaleString('es-AR');
+  const joinEs = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a.at(-1));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const ICON = {
+    yes: '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+    ask: '<svg viewBox="0 0 16 16"><path d="M6.1 6.2a2 2 0 1 1 2.6 1.9c-.5.2-.7.6-.7 1.1v.4"/><path d="M8 11.8v.1"/></svg>',
+    x: '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3L3 9"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  };
+  const PROV = { published: 'Publicado', inferred: 'Inferido', missing: 'Falta' };
+
+  // ── Inventory: the 10 captured listings plus six from the same search that rank lower. ──
+  const EXTRA = {
+    'Dorrego al 2700': { balcony: ['published', 'balcón francés al frente'], pets: 'yes' },
+    'Luis María Campos al 1000': { balcony: ['published', 'balcón aterrazado'], pets: 'cond' },
+    'Juan Francisco Seguí al 4600': { balcony: ['published', 'Salida a balcón corrido'], silence: ['inferred', 'piso alto, contrafrente'], pets: 'cond' },
+    'Avenida Córdoba 3700': { balcony: ['published', 'con balcón'] },
+    'Cabrera al 5100': { balcony: ['inferred', null] },
+  };
+  const POOL = [
+    ...H.listings.map((l) => ({ ...l, key: l.street, base: l.rank, light: [l.matches[0].prov, l.matches[0].quote], ...(EXTRA[l.street] || {}) })),
+    { street: 'Thames al 1600', area: 'Palermo Soho', barrio: 'Palermo', price: '$ 820.000', currency: 'ARS', expensas: '$ 150.000', amb: 2, m2: 46, verdict: 'qualifies', light: ['published', 'muy luminoso'], balcony: ['published', 'balcón aterrazado'], silence: ['published', 'contrafrente, muy silencioso'], source: 'Zonaprop', base: 11 },
+    { street: 'Arévalo al 1900', area: 'Palermo Hollywood', barrio: 'Palermo', price: 'USD 950', currency: 'USD', approxArs: '≈ $ 1.092.500', expensas: '$ 210.000', amb: 2, m2: 40, verdict: 'unknown', light: ['published', 'luminoso'], balcony: ['published', 'balcón con vista abierta'], silence: ['published', 'calle tranquila'], source: 'Zonaprop', base: 12 },
+    { street: 'Gurruchaga al 2100', area: 'Palermo Soho', barrio: 'Palermo', price: '$ 980.000', currency: 'ARS', expensas: '$ 230.000', amb: 3, m2: 70, verdict: 'qualifies', light: ['published', 'excelente luz'], source: 'Zonaprop', base: 3.5 },
+    { street: 'Lacroze al 3200', area: '', barrio: 'Colegiales', price: '$ 720.000', currency: 'ARS', expensas: '$ 140.000', amb: 2, m2: 44, verdict: 'qualifies', light: ['published', 'luminoso'], balcony: ['published', 'balcón al frente'], silence: ['inferred', 'cuadra residencial'], pets: 'yes', source: 'Zonaprop', base: 2.5 },
+    { street: 'Conde al 1100', area: '', barrio: 'Colegiales', price: '$ 780.000', currency: 'ARS', expensas: '$ 120.000', amb: 2, m2: 42, verdict: 'unknown', light: ['inferred', null], balcony: ['published', 'balcón corrido'], source: 'Zonaprop', base: 8.5 },
+    { street: 'Malabia al 400', area: '', barrio: 'Villa Crespo', price: '$ 690.000', currency: 'ARS', expensas: '$ 95.000', amb: 2, m2: 38, verdict: 'conditional', conditionLabel: 'Depende de tus ingresos', light: ['published', 'muy luminoso'], balcony: ['published', 'balconcito'], source: 'Zonaprop', base: 5.5 },
+  ].map((l) => ({ ...l, key: l.key || l.street, priceArs: l.currency === 'USD' ? num(l.approxArs) : num(l.price) }));
+
+  const CRIT = {
+    amb2: { label: '2 ambientes', short: '2 ambientes', test: (l) => l.amb === 2, why: 'no es de 2 ambientes' },
+    palermo: { label: 'Palermo', short: 'Palermo', barrio: 'Palermo' },
+    colegiales: { label: 'Colegiales', short: 'Colegiales', barrio: 'Colegiales' },
+    villacrespo: { label: 'Villa Crespo', short: 'Villa Crespo', barrio: 'Villa Crespo' },
+    alquiler: { label: 'Alquiler', fixed: true },
+    luz: { label: 'Mejor: luz natural alta', short: 'luz natural', pref: true },
+    balcon: { label: 'Con balcón', short: 'balcón', test: (l) => !!l.balcony, why: 'el aviso no menciona balcón' },
+    silencio: { label: 'Mejor: silencio', short: 'silencio', pref: true },
+    max800: { label: 'Hasta $\u00a0800.000', short: 'hasta $\u00a0800.000', test: (l) => l.priceArs <= 800000, why: 'pasa los $\u00a0800.000' },
+    max1m: { label: 'Hasta $\u00a01.000.000', short: 'hasta $\u00a01.000.000', test: (l) => l.priceArs <= 1000000, why: 'pasa el $\u00a01.000.000' },
+    perro: { label: 'Acepta perro', short: 'que acepte perro', tab: 'acepta perro', test: (l) => !!l.pets, why: 'no dice si acepta perro' },
+  };
+  const BASE = ['amb2', 'palermo', 'alquiler', 'luz'];
+  const VORD = { qualifies: 0, conditional: 1, unknown: 2 };
+  const SIL = { published: 4, inferred: 2 };
+
+  function search(keys) {
+    const barrios = keys.filter((k) => CRIT[k].barrio).map((k) => CRIT[k].barrio);
+    const score = (l) => (keys.includes('luz') ? l.base : l.priceArs / 100000) - (keys.includes('silencio') ? SIL[l.silence?.[0]] || 0 : 0);
+    return POOL
+      .filter((l) => (!barrios.length || barrios.includes(l.barrio)) && keys.every((k) => !CRIT[k].test || CRIT[k].test(l)))
+      .sort((a, b) => score(a) - score(b))
+      .slice(0, 10)
+      .sort((a, b) => VORD[a.verdict] - VORD[b.verdict] || score(a) - score(b));
+  }
+  function whyOut(l, keys) {
+    const barrios = keys.filter((k) => CRIT[k].barrio).map((k) => CRIT[k].barrio);
+    if (barrios.length && !barrios.includes(l.barrio)) return `no está en ${joinEs(barrios)}`;
+    const k = keys.find((k) => CRIT[k].test && !CRIT[k].test(l));
+    return k ? CRIT[k].why : 'quedó más abajo en el orden';
+  }
+  function parse(text) {
+    const t = text.toLowerCase();
+    const add = [];
+    if (/balc/.test(t)) add.push('balcon');
+    if (/silen|tranquil|ruido/.test(t)) add.push('silencio');
+    if (/800/.test(t)) add.push('max800');
+    else if (/1\.?000\.?000|un mill/.test(t)) add.push('max1m');
+    if (/perro|mascota/.test(t)) add.push('perro');
+    if (/colegiales/.test(t)) add.push('colegiales');
+    return add;
+  }
+
+  // ── Rendering ──
+  const sub = (l) => [l.area, l.barrio, `${l.amb} amb`, `${l.m2} m²`].filter(Boolean).join(' · ');
+  const tick = (label, fact) => {
+    const [p, q] = fact || ['missing', null];
+    const title = `${label}: ${PROV[p]}${q ? ` “${q}”` : ''}`;
+    return `<span class="tick" data-prov="${p}" title="${title}">${p === 'missing' ? ICON.ask : ICON.yes}${label}<span class="sr-only">: ${PROV[p]}</span></span>`;
+  };
+  const priceHtml = (l) => `<span><span class="price amount">${l.price}</span><span class="per"> /mes</span>
+    ${l.currency === 'USD' ? `<span class="approx">${l.approxArs} <abbr title="Estimado al cambio de hoy">estimado</abbr></span>` : ''}
+    ${l.expensas ? `<span class="exp">+ ${l.expensas} expensas</span>` : '<span class="exp exp-miss">Expensas sin publicar</span>'}</span>`;
+  const cta = (l) => l.managed
+    ? '<a class="btn btn-primary" href="inquiry.html">Enviar consulta</a>'
+    : `<a class="btn" href="https://www.zonaprop.com.ar/" target="_blank" rel="noopener">Ver en ${l.source} <span aria-hidden="true">↗</span></a>`;
+  function cardInner(l, rank, keys, mark = {}) {
+    const ticks = [tick('Luz', l.light)];
+    if (keys.includes('balcon')) ticks.push(tick('Balcón', l.balcony));
+    if (keys.includes('silencio')) ticks.push(tick('Silencio', l.silence));
+    if (keys.includes('perro')) ticks.push(tick('Perro', l.pets ? ['published', l.pets === 'cond' ? 'mascotas pequeñas' : 'acepta mascotas'] : null));
+    return `
+      <span class="rc-rank">#${rank}</span>
+      <div>
+        ${l.verdict === 'conditional' ? `<p class="rc-cond">${l.conditionLabel}</p>` : ''}
+        <div class="rc-title"><h3 class="addr">${l.street}</h3>${mark.isNew ? '<span class="mark-new">Nueva</span>' : ''}${mark.before && mark.before !== rank ? `<span class="mark-moved">antes #${mark.before}</span>` : ''}</div>
+        <p class="sub">${sub(l)}</p>
+        <div class="ticks">${ticks.join('')}</div>
+      </div>
+      <div class="rc-side">${priceHtml(l)}${cta(l)}</div>`;
+  }
+  // The list is a flat sequence of group headings and cards, each keyed, so a diff can reuse nodes.
+  function sequence(results, keys, marks = {}) {
+    const seq = [];
+    let rank = 0;
+    for (const v of ['qualifies', 'conditional', 'unknown']) {
+      const items = results.filter((l) => l.verdict === v);
+      if (!items.length) continue;
+      seq.push({ key: 'h:' + v, cls: 'gh', tag: 'h2', html: `${H.verdictLabel[v]} <span class="count">${items.length}</span>` });
+      for (const l of items) { rank += 1; seq.push({ key: l.key, cls: 'card rc', tag: 'article', verdict: l.verdict, html: cardInner(l, rank, keys, marks[l.key]) }); }
+    }
+    return seq;
+  }
+  function makeNode(it) {
+    const n = document.createElement(it.tag);
+    n.className = it.cls;
+    n.dataset.key = it.key;
+    if (it.verdict) n.dataset.verdict = it.verdict;
+    n.innerHTML = it.html;
+    return n;
+  }
+  function renderList(listEl, results, keys, marks) {
+    listEl.replaceChildren(...sequence(results, keys, marks).map(makeNode));
+  }
+  // Leaving cards collapse, staying cards slide to their new place (FLIP), new cards enter.
+  async function animateList(listEl, results, keys, marks = {}) {
+    const rm = reduced();
+    const seq = sequence(results, keys, marks);
+    const want = new Set(seq.map((s) => s.key));
+    const old = new Map([...listEl.children].map((n) => [n.dataset.key, n]));
+    const leaving = [...old].filter(([k]) => !want.has(k)).map(([, n]) => n);
+    await Promise.all(leaving.map((n) => {
+      n.style.overflow = 'hidden';
+      const frames = rm ? [{ opacity: 1 }, { opacity: 0 }] : [
+        { height: n.offsetHeight + 'px', opacity: 1, transform: 'none' },
+        { height: '0px', opacity: 0, transform: 'scale(0.98)', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' },
+      ];
+      return n.animate(frames, { duration: 220, easing: EASE_OUT, fill: 'forwards' }).finished;
+    }));
+    const first = new Map();
+    old.forEach((n, k) => { if (want.has(k)) first.set(k, n.getBoundingClientRect().top); });
+    leaving.forEach((n) => n.remove());
+    let enterIdx = 0;
+    const nodes = seq.map((it) => {
+      const n = old.get(it.key);
+      if (!n) return { n: makeNode(it), fresh: true };
+      n.innerHTML = it.html;
+      return { n, fresh: false };
+    });
+    listEl.replaceChildren(...nodes.map((x) => x.n));
+    nodes.forEach(({ n, fresh }) => {
+      if (fresh) {
+        n.animate(rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 240, delay: 60 + enterIdx++ * 40, easing: EASE_OUT, fill: 'backwards' });
+      } else if (!rm) {
+        const dy = first.get(n.dataset.key) - n.getBoundingClientRect().top;
+        if (Math.abs(dy) > 1) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 280, easing: EASE_IO });
+      }
+    });
+  }
+  function diffOf(oldL, newL) {
+    const ok = new Set(oldL.map((l) => l.key));
+    const nk = new Set(newL.map((l) => l.key));
+    const marks = {};
+    newL.forEach((l) => { marks[l.key] = ok.has(l.key) ? { before: oldL.findIndex((o) => o.key === l.key) + 1 } : { isNew: true }; });
+    return { nuevas: newL.filter((l) => !ok.has(l.key)), salen: oldL.filter((l) => !nk.has(l.key)), marks };
+  }
+  // newL arrives grouped by verdict; display rank is its index.
+  function replyFor(oldL, newL, added, keys) {
+    const { nuevas, salen } = diffOf(oldL, newL);
+    const parts = [];
+    if (nuevas.length) parts.push(plural(nuevas.length, 'nueva', 'nuevas'));
+    if (salen.length) parts.push(`${salen.length} ${salen.length === 1 ? 'salió' : 'salieron'}`);
+    let s = `Sumé ${joinEs(added.map((k) => CRIT[k].short))}. Quedan ${newL.length}${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+    if (oldL[0] && newL[0] && oldL[0].key !== newL[0].key) {
+      const gone = !newL.some((l) => l.key === oldL[0].key);
+      s += gone ? ` El #1 ahora es ${newL[0].street}: ${oldL[0].street} salió porque ${whyOut(oldL[0], keys)}.` : ` El #1 ahora es ${newL[0].street}.`;
+    }
+    if (added.includes('silencio')) s += ' Priorizo las que mencionan silencio; si el aviso no lo dice, lo marco como Falta.';
+    return s;
+  }
+
+  const header = (n) => `
+    <header class="h-header">
+      <a class="h-logo" href="#top" aria-label="hausy, inicio">hausy</a>
+      <nav class="h-actions" aria-label="Selección">
+        <a class="btn" href="#lista" id="sel-btn">Ver selección (${n})</a>
+        <button class="btn icon-btn" type="button" data-theme-toggle aria-label="Cambiar tema">${ICON.moon}</button>
+      </nav>
+    </header>`;
+  const initialReply = () => {
+    const [p1, , ...why] = H.reply.split('\n\n');
+    return `<p>${p1}</p><h4>Por qué las elegí</h4>${why.map((w) => `<p>${w}</p>`).join('')}`;
+  };
+  const shell = ({ sugs, editable = false, extra = '' }) => `
+    ${header(10)}
+    <div class="app">
+      <aside class="side" aria-label="Tu búsqueda">
+        <div class="side-head"><h2>Tu búsqueda</h2><button class="link" type="button" data-reset>Empezar de nuevo</button></div>
+        <div class="crit" id="crit" aria-label="Criterios"></div>
+        ${editable ? '<p class="merge-note">Unifiqué “Hasta 2 ambientes” y “Desde 2 ambientes” en uno.</p>' : ''}
+        <div class="convo" id="convo" aria-live="polite">
+          <div class="msg user"><span class="who">Vos</span><p>${H.query}</p></div>
+          <div class="msg bot"><span class="who">Hausy</span>${initialReply()}</div>
+        </div>
+        <form class="composer" id="composer">
+          <label for="fu">Sumá a tu búsqueda</label>
+          <textarea id="fu" name="fu" rows="2" placeholder="Sumá algo: “que tenga balcón”, “priorizá el silencio”…"></textarea>
+          <div class="composer-row"><span class="hint">Enter para sumar</span><button class="btn btn-primary" type="submit" id="send">Sumar</button></div>
+          <div class="sugs" aria-label="Sugerencias">${sugs.map((s) => `<button type="button" class="chip sug" data-sug="${s}">${s}</button>`).join('')}</div>
+        </form>
+      </aside>
+      <main class="main" id="top"><div class="main-inner">
+        <p class="eyebrow">Selección actual</p>
+        <h1 id="lista"><span id="count">10</span> propiedades seleccionadas</h1>
+        <div class="legend"><span class="muted">Origen del dato:</span><span class="prov" data-prov="published">Publicado</span><span class="prov" data-prov="inferred">Inferido</span><span class="prov" data-prov="missing">Falta</span></div>
+        <p class="status" id="status" role="status"></p>
+        ${extra}
+        <div class="list" id="list"></div>
+      </div></main>
+    </div>`;
+
+  // Shared controller: composer, conversation, criteria chips, fake latency with cancel.
+  function controller(stage, { editable = false, delay = 1500 }) {
+    const $ = (s) => stage.querySelector(s);
+    const ui = { list: $('#list'), status: $('#status'), convo: $('#convo'), crit: $('#crit'), form: $('#composer'), ta: $('#fu'), send: $('#send') };
+    let timer = null;
+    let typing = null;
+    const ctl = {
+      ui,
+      keys: [...BASE],
+      results: search(BASE),
+      busy: () => !!timer,
+      renderChips(enterKeys = []) {
+        ui.crit.innerHTML = this.keys.map((k) => {
+          const c = CRIT[k];
+          const x = editable && !c.fixed ? `<button class="chip-x" type="button" data-remove="${k}" aria-label="Quitar ${c.label}">${ICON.x}</button>` : '';
+          return `<span class="chip${enterKeys.includes(k) ? ' chip-enter' : ''}" data-k="${k}"${c.pref ? ' data-pref' : ''}>${c.label}${x}</span>`;
+        }).join('');
+      },
+      say(who, html) {
+        const m = document.createElement('div');
+        m.className = `msg ${who} msg-enter`;
+        m.innerHTML = `<span class="who">${who === 'user' ? 'Vos' : 'Hausy'}</span>${html}`;
+        ui.convo.append(m);
+        ui.convo.scrollTop = ui.convo.scrollHeight;
+        return m;
+      },
+      setCount(n) { $('#lista').textContent = n === 0 ? 'Ninguna propiedad con estos criterios' : n === 1 ? '1 propiedad seleccionada' : `${n} propiedades seleccionadas`; $('#sel-btn').textContent = `Ver selección (${n})`; },
+      start(statusText, work) {
+        this.cancel(true);
+        ui.list.setAttribute('aria-busy', 'true');
+        ui.status.innerHTML = `<span class="spin" aria-hidden="true"></span>${statusText}`;
+        ui.form.toggleAttribute('data-busy', true);
+        ui.send.textContent = 'Detener';
+        typing = this.say('bot', '<p class="typing">Comparando con tu lista actual…</p>');
+        // Stacked layout: the list sits below the conversation, so bring it into view.
+        if (innerWidth < 1024) $('#lista').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+        timer = setTimeout(() => { timer = null; this.finish(); work(); }, delay);
+      },
+      finish() {
+        typing?.remove(); typing = null;
+        ui.list.setAttribute('aria-busy', 'false');
+        ui.form.removeAttribute('data-busy');
+        ui.send.textContent = 'Sumar';
+        ui.status.textContent = '';
+      },
+      cancel(silent) {
+        if (!timer) return false;
+        clearTimeout(timer); timer = null;
+        this.finish();
+        this.onCancel?.();
+        if (!silent) { this.say('bot', '<p>Frené. Tu lista sigue como estaba.</p>'); }
+        return true;
+      },
+      destroy() { clearTimeout(timer); },
+    };
+    ctl.renderChips();
+    renderList(ui.list, ctl.results, ctl.keys);
+    return ctl;
+  }
+
+  // Wires the composer; onAdd(addedKeys, text) runs the variant's own search story.
+  function wireComposer(stage, ctl, onAdd) {
+    const submit = () => {
+      if (ctl.cancel()) return;
+      const text = ctl.ui.ta.value.trim();
+      if (!text) { ctl.ui.ta.focus(); return; }
+      const added = parse(text).filter((k) => !ctl.keys.includes(k));
+      ctl.say('user', `<p>${text.replace(/</g, '&lt;')}</p>`);
+      ctl.ui.ta.value = '';
+      if (!added.length) { ctl.say('bot', '<p>Eso ya está en tu búsqueda o no lo pude convertir en un criterio. Probá con algo concreto, como “que tenga balcón”.</p>'); return; }
+      onAdd(added, text);
+    };
+    const onSubmit = (e) => { e.preventDefault(); submit(); };
+    const onKey = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } };
+    const onClick = (e) => {
+      const s = e.target.closest('[data-sug]');
+      if (s) { ctl.ui.ta.value = s.dataset.sug; ctl.ui.ta.focus(); }
+    };
+    ctl.ui.form.addEventListener('submit', onSubmit);
+    ctl.ui.ta.addEventListener('keydown', onKey);
+    stage.addEventListener('click', onClick);
+  }
+
+  // Each variant gets a fresh stage on mount and on "Empezar de nuevo".
+  function variant(opts, init) {
+    return {
+      name: opts.name, axis: opts.axis,
+      render: () => `<div class="v-root">${shell(opts)}</div>`,
+      setup(stage) {
+        // Listeners live on .v-root, so a reset drops them with the old root.
+        let root = stage.firstElementChild;
+        let ctl = null;
+        const boot = () => {
+          ctl?.destroy();
+          const fresh = document.createElement('div');
+          fresh.className = 'v-root';
+          fresh.innerHTML = shell(opts);
+          root.replaceWith(fresh);
+          root = fresh;
+          ctl = controller(root, opts);
+          init(root, ctl);
+        };
+        const onReset = (e) => { if (e.target.closest('[data-reset]')) boot(); };
+        stage.addEventListener('click', onReset);
+        ctl = controller(root, opts);
+        init(root, ctl);
+        return () => { ctl?.destroy(); stage.removeEventListener('click', onReset); };
+      },
+    };
+  }
+
+  // ── 1 · Diff visible ──
+  const vDiff = variant({ name: 'Diff visible', axis: 'Historia en movimiento: qué entra, qué sale, qué se movió', sugs: [H.followUp] }, (stage, ctl) => {
+    const extra = document.createElement('div');
+    ctl.ui.list.before(extra);
+    let undo = null;
+    const showSummary = (oldL, newL, oldKeys) => {
+      const { nuevas, salen } = diffOf(oldL, newL);
+      const bits = [nuevas.length && `<b>${plural(nuevas.length, 'nueva', 'nuevas')}</b>`, salen.length && `<b>${salen.length} ${salen.length === 1 ? 'salió' : 'salieron'}</b>`].filter(Boolean).join(' · ');
+      extra.innerHTML = `<div class="diff">
+        <span>${bits || 'Sin cambios en la lista'}</span>
+        ${salen.length ? `<button class="btn btn-quiet" type="button" data-out aria-expanded="false" aria-controls="diff-out">Ver las que salieron</button>` : ''}
+        <button class="btn" type="button" data-undo>Deshacer</button>
+        <ul class="diff-out" id="diff-out" hidden>${salen.map((l) => `<li><b>${l.street}</b>: ${whyOut(l, ctl.keys)}</li>`).join('')}</ul>
+      </div>`;
+      undo = { oldL, oldKeys };
+    };
+    wireComposer(stage, ctl, (added) => {
+      const oldL = ctl.results;
+      const oldKeys = [...ctl.keys];
+      const keys = [...ctl.keys, ...added];
+      extra.innerHTML = '';
+      ctl.start(`Actualizando con ${joinEs(added.map((k) => CRIT[k].short))}…`, async () => {
+        const newL = search(keys);
+        ctl.keys = keys;
+        ctl.results = newL;
+        ctl.renderChips(added);
+        ctl.setCount(newL.length);
+        ctl.say('bot', `<p>${replyFor(oldL, newL, added, keys)}</p>`);
+        await animateList(ctl.ui.list, newL, keys, diffOf(oldL, newL).marks);
+        showSummary(oldL, newL, oldKeys);
+      });
+    });
+    const onClick = async (e) => {
+      const out = e.target.closest('[data-out]');
+      if (out) {
+        const ul = extra.querySelector('#diff-out');
+        ul.hidden = !ul.hidden;
+        out.setAttribute('aria-expanded', String(!ul.hidden));
+        out.textContent = ul.hidden ? 'Ver las que salieron' : 'Ocultar las que salieron';
+      }
+      if (e.target.closest('[data-undo]') && undo) {
+        const { oldL, oldKeys } = undo;
+        undo = null;
+        extra.innerHTML = '';
+        ctl.keys = oldKeys;
+        ctl.results = oldL;
+        ctl.renderChips();
+        ctl.setCount(oldL.length);
+        ctl.say('bot', '<p>Deshice el último cambio. Volviste a tu lista anterior.</p>');
+        await animateList(ctl.ui.list, oldL, oldKeys);
+        ctl.ui.status.textContent = `Volviste a ${plural(oldL.length, 'propiedad', 'propiedades')}.`;
+      }
+    };
+    stage.addEventListener('click', onClick);
+  });
+
+  // ── 2 · Criterios editables ──
+  const vEdit = variant({ name: 'Criterios editables', axis: 'Interacción: cada criterio es un chip que se quita o se suma', sugs: [H.followUp, 'que no pase de $\u00a01.000.000', 'sumá Colegiales'], editable: true, delay: 1200 }, (stage, ctl) => {
+    let lastRemoved = null;
+    let committed = [...ctl.keys];
+    ctl.onCancel = () => { ctl.keys = [...committed]; ctl.renderChips(); lastRemoved = null; };
+    const research = (keys, statusText, reply, enter = []) => {
+      ctl.start(statusText, () => {
+        committed = [...keys];
+        ctl.keys = keys;
+        ctl.results = search(keys);
+        const refocus = ctl.ui.crit.contains(document.activeElement) || document.activeElement === document.body;
+        ctl.renderChips(enter);
+        if (refocus && lastRemoved) ctl.ui.crit.querySelector('.chip-x')?.focus();
+        ctl.setCount(ctl.results.length);
+        renderList(ctl.ui.list, ctl.results, keys);
+        ctl.ui.list.classList.remove('list-fade'); void ctl.ui.list.offsetWidth; ctl.ui.list.classList.add('list-fade');
+        ctl.say('bot', `<p>${reply(ctl.results.length)}</p>`);
+        if (lastRemoved) ctl.ui.status.innerHTML = `Quitaste “${CRIT[lastRemoved].label}”. <button class="link" type="button" data-restore="${lastRemoved}">Deshacer</button>`;
+      });
+    };
+    wireComposer(stage, ctl, (added) => {
+      lastRemoved = null;
+      const keys = [...ctl.keys, ...added];
+      ctl.keys = keys; ctl.renderChips(added);
+      research(keys, `Buscando con ${joinEs(added.map((k) => CRIT[k].short))}…`, (n) => `Sumé ${joinEs(added.map((k) => CRIT[k].short))}. Quedan ${plural(n, 'propiedad', 'propiedades')}.`);
+    });
+    const onClick = (e) => {
+      const rm = e.target.closest('[data-remove]');
+      const rs = e.target.closest('[data-restore]');
+      if (rm) {
+        const k = rm.dataset.remove;
+        const chip = rm.closest('.chip');
+        const keys = ctl.keys.filter((x) => x !== k);
+        lastRemoved = k;
+        const go = () => {
+          chip.remove();
+          ctl.keys = keys;
+          ctl.ui.crit.querySelector('.chip-x')?.focus();
+          research(keys, `Buscando sin “${CRIT[k].label}”…`, (n) => `Saqué “${CRIT[k].label}”. Ahora son ${plural(n, 'propiedad', 'propiedades')}.`);
+        };
+        chip.classList.add('chip-leave');
+        chip.addEventListener('animationend', go, { once: true });
+      }
+      if (rs) {
+        const k = rs.dataset.restore;
+        lastRemoved = null;
+        const keys = [...ctl.keys, k];
+        ctl.keys = keys; ctl.renderChips([k]);
+        research(keys, `Volviendo a sumar “${CRIT[k].label}”…`, (n) => `Volví a sumar “${CRIT[k].label}”. Son ${plural(n, 'propiedad', 'propiedades')}.`, [k]);
+      }
+    };
+    stage.addEventListener('click', onClick);
+  });
+
+  // ── 3 · Historial de cortes ──
+  const vCuts = variant({ name: 'Historial de cortes', axis: 'Layout: cada refinamiento es un corte al que volvés con un toque', sugs: [H.followUp, 'que acepte perro', 'que no pase de $\u00a01.000.000'] }, (stage, ctl) => {
+    const extra = document.createElement('div');
+    ctl.ui.list.before(extra);
+    ctl.ui.list.setAttribute('role', 'tabpanel');
+    ctl.ui.list.id = 'list';
+    const cuts = [{ label: 'Búsqueda 1', keys: [...ctl.keys], results: ctl.results }];
+    let active = 0;
+    const draw = () => {
+      extra.innerHTML = `<div class="cuts" role="tablist" aria-label="Cortes de tu búsqueda">${cuts.map((c, i) => `
+        <button class="cut" role="tab" type="button" id="cut-${i}" aria-controls="list" aria-selected="${i === active}" tabindex="${i === active ? 0 : -1}" data-cut="${i}"${c.loading ? ' aria-busy="true"' : ''}>
+          ${c.label}<span class="n">${c.loading ? '…' : c.results.length}</span></button>`).join('')}</div>
+        ${active > 0 && !cuts[active].loading ? `<p class="cut-diff">${(() => { const d = diffOf(cuts[active - 1].results, cuts[active].results); return `Frente a “${cuts[active - 1].label}”: ${plural(d.nuevas.length, 'nueva', 'nuevas')} · ${d.salen.length} ${d.salen.length === 1 ? 'salió' : 'salieron'}`; })()}</p>` : ''}`;
+      ctl.ui.list.setAttribute('aria-labelledby', `cut-${active}`);
+      const tl = extra.querySelector('.cuts');
+      const sel = tl.querySelector(`#cut-${active}`);
+      if (sel.offsetLeft + sel.offsetWidth > tl.clientWidth) tl.scrollLeft = sel.offsetLeft + sel.offsetWidth - tl.clientWidth + 2;
+    };
+    const show = (i, focus) => {
+      active = i;
+      const c = cuts[i];
+      ctl.keys = [...c.keys];
+      ctl.results = c.results;
+      ctl.renderChips();
+      ctl.setCount(c.results.length);
+      renderList(ctl.ui.list, c.results, c.keys);
+      draw();
+      if (focus) extra.querySelector(`#cut-${i}`).focus();
+    };
+    draw();
+    ctl.onCancel = () => { if (cuts.at(-1).loading) { cuts.pop(); draw(); } };
+    wireComposer(stage, ctl, (added) => {
+      const base = cuts[active];
+      const keys = [...base.keys, ...added];
+      const cut = { label: `+ ${joinEs(added.map((k) => CRIT[k].tab || CRIT[k].short))}`, keys, results: [], loading: true };
+      cuts.push(cut);
+      const from = active;
+      draw();
+      ctl.start(`Armando el corte “${cut.label}”…`, () => {
+        cut.results = search(keys);
+        cut.loading = false;
+        ctl.say('bot', `<p>${replyFor(cuts[from].results, cut.results, added, keys)} Tu búsqueda anterior queda en su pestaña.</p>`);
+        show(cuts.length - 1);
+      });
+      ctl.ui.list.setAttribute('aria-busy', 'false'); // the current cut stays fully usable while the new one loads
+    });
+    const onClick = (e) => {
+      const t = e.target.closest('[data-cut]');
+      if (t && !cuts[+t.dataset.cut].loading) show(+t.dataset.cut);
+    };
+    const onKey = (e) => {
+      if (!e.target.closest('[role="tab"]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation(); // keep the picker's arrow keys from switching variants
+      const ready = cuts.map((c, i) => (c.loading ? -1 : i)).filter((i) => i >= 0);
+      const pos = ready.indexOf(active);
+      const next = e.key === 'Home' ? ready[0] : e.key === 'End' ? ready.at(-1) : ready[(pos + (e.key === 'ArrowRight' ? 1 : -1) + ready.length) % ready.length];
+      show(next, true);
+    };
+    extra.addEventListener('click', onClick);
+    extra.addEventListener('keydown', onKey);
+  });
+
+  // ── 4 · Vacío que propone ──
+  const vEmpty = variant({ name: 'Vacío que propone', axis: 'Estado vacío: cero resultados se vuelve una lista de salidas', sugs: ['que tenga balcón y no pase de $\u00a0800.000'], delay: 1500 }, (stage, ctl) => {
+    let prev = null;
+    const RELAX = [
+      { label: 'Subir a $\u00a01.000.000', apply: (k) => k.map((x) => (x === 'max800' ? 'max1m' : x)), when: (k) => k.includes('max800') },
+      { label: 'Sumar Colegiales', apply: (k) => [...k, 'colegiales'], when: (k) => k.includes('palermo') && !k.includes('colegiales') },
+      { label: 'Sumar Villa Crespo', apply: (k) => [...k, 'villacrespo'], when: (k) => k.includes('palermo') && !k.includes('villacrespo') },
+      { label: 'Sin balcón', apply: (k) => k.filter((x) => x !== 'balcon'), when: (k) => k.includes('balcon') },
+      { label: 'Sin tope de precio', apply: (k) => k.filter((x) => x !== 'max800' && x !== 'max1m'), when: (k) => k.includes('max800') || k.includes('max1m') },
+    ];
+    const show = (keys, results, enter = []) => {
+      ctl.keys = keys;
+      ctl.results = results;
+      ctl.renderChips(enter);
+      ctl.setCount(results.length);
+      if (results.length) { renderList(ctl.ui.list, results, keys); return; }
+      const opts = RELAX.filter((r) => r.when(keys)).map((r) => ({ ...r, keys: r.apply(keys) })).map((r) => ({ ...r, n: search(r.keys).length })).filter((r) => r.n > 0);
+      const asked = keys.filter((k) => !BASE.includes(k)).map((k) => CRIT[k].short);
+      ctl.ui.list.innerHTML = `<section class="empty list-fade" aria-labelledby="empty-t">
+        <h2 id="empty-t" tabindex="-1">Con ${joinEs(asked)} no queda ninguna en ${joinEs(keys.filter((k) => CRIT[k].barrio).map((k) => CRIT[k].barrio))}</h2>
+        <p>Ninguna publicación de 2 ambientes cumple todo junto. Aflojá una cosa y te muestro las que aparecen:</p>
+        <ul class="relax">${opts.map((r, i) => `<li><button type="button" data-relax="${i}"><span class="what">${r.label}</span><span class="gain">→ ${plural(r.n, 'propiedad', 'propiedades')}</span></button></li>`).join('')}</ul>
+        ${prev ? `<button class="btn back" type="button" data-back>Volver a la lista anterior (${prev.results.length})</button>` : ''}
+      </section>`;
+      ctl.ui.list._relax = opts;
+    };
+    wireComposer(stage, ctl, (added) => {
+      prev = { keys: [...ctl.keys], results: ctl.results };
+      const keys = [...ctl.keys, ...added];
+      ctl.start(`Buscando con ${joinEs(added.map((k) => CRIT[k].short))}…`, () => {
+        const r = search(keys);
+        ctl.say('bot', r.length ? `<p>Sumé ${joinEs(added.map((k) => CRIT[k].short))}. Quedan ${plural(r.length, 'propiedad', 'propiedades')}.</p>`
+          : `<p>No encontré ninguna con ${joinEs(added.map((k) => CRIT[k].short))} en Palermo. Te muestro qué aparece si aflojás una cosa.</p>`);
+        show(keys, r, added);
+        if (!r.length) ctl.ui.list.querySelector('#empty-t').focus({ preventScroll: true });
+      });
+    });
+    const onClick = (e) => {
+      const rb = e.target.closest('[data-relax]');
+      if (rb) {
+        const r = ctl.ui.list._relax[+rb.dataset.relax];
+        ctl.say('user', `<p>${r.label}</p>`);
+        ctl.start(`${r.label}…`, () => {
+          const res = search(r.keys);
+          ctl.say('bot', `<p>Listo: ${r.label.toLowerCase()}. Aparecen ${plural(res.length, 'propiedad', 'propiedades')}.</p>`);
+          show(r.keys, res, r.keys.filter((k) => !ctl.keys.includes(k)));
+        });
+      }
+      if (e.target.closest('[data-back]') && prev) {
+        ctl.say('bot', '<p>Volviste a tu lista anterior.</p>');
+        show(prev.keys, prev.results);
+        prev = null;
+      }
+    };
+    stage.addEventListener('click', onClick);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-theme-toggle]')) return;
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+
+  Proto.start({ title: 'Refinamiento', replay: true, variants: [vDiff, vEdit, vCuts, vEmpty] });
+})();
+</script>
+</body>
+</html>

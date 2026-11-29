@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Espacio de trabajo</title>
+<link rel="stylesheet" href="../shared/directions.css">
+<link rel="stylesheet" href="../../shared/picker.css">
+<style>
+/* ---------- Shell ---------- */
+[hidden] { display: none !important; }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--space-6); background: var(--bg); border-bottom: 1px solid var(--line); }
+.ws { display: grid; grid-template-columns: 360px minmax(0, 1fr); min-height: calc(100dvh - 56px); }
+.side { position: sticky; top: 56px; display: flex; flex-direction: column; height: calc(100dvh - 56px); border-right: 1px solid var(--line); }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-5) var(--space-5) var(--space-6); display: grid; align-content: start; gap: var(--space-6); }
+.dock { padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--line); background: var(--bg); }
+
+/* Criteria chips: editable, outlined, never filled */
+.crit { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-5) var(--space-5) var(--space-4); border-bottom: 1px solid var(--line); }
+.chip { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 var(--space-1) 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--line-strong) 55%, transparent); border-radius: var(--radius-control); font: var(--text-ui); color: var(--text); white-space: nowrap; }
+.chip-x { position: relative; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-tag); background: transparent; color: var(--text-muted); cursor: pointer; transition: color var(--dur-press) ease, background-color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.chip-x svg { width: 12px; height: 12px; }
+.chip-x:active { transform: scale(0.9); }
+@media (hover: hover) and (pointer: fine) { .chip-x:hover { color: var(--text); background: var(--surface-raised); } }
+@media (pointer: coarse) { .chip { height: 40px; } .chip-x::before { content: ''; position: absolute; inset: -10px; } }
+
+/* Conversation: alignment says who speaks */
+.convo { display: grid; gap: var(--space-5); }
+.msg-user { justify-self: end; max-width: 88%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card) var(--radius-card) var(--space-1) var(--radius-card); background: var(--surface-raised); font: var(--text-ui); color: var(--text); }
+.msg-bot { display: grid; gap: var(--space-3); font: var(--text-body); color: var(--text); }
+.msg-bot p + p, .reading p + p, .more p + p { margin-top: var(--space-2); }
+.msg-bot .muted-note { font: var(--text-caption); color: var(--text-muted); }
+.reading:empty, .more:empty { display: none; }
+.more { margin-top: var(--space-2); }
+.steps { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font: var(--text-caption); color: var(--text-muted); }
+.steps li { display: flex; align-items: center; gap: var(--space-2); }
+.steps li[data-state='active'] { color: var(--text-secondary); }
+.tick { display: grid; flex: none; place-items: center; width: 14px; height: 14px; }
+.tick svg { width: 12px; height: 12px; }
+li[data-state='active'] .tick::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-secondary); animation: pulse 900ms ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 0.3; } }
+.ref { display: inline-flex; align-items: center; height: 20px; margin-right: var(--space-1); padding: 0 var(--space-1); border: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent); border-radius: var(--radius-tag); background: transparent; color: var(--text-secondary); font: var(--text-meta); vertical-align: 2px; cursor: pointer; transition: border-color var(--dur-press) ease, color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.ref:active { transform: scale(0.97); }
+.ref[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .ref:hover { border-color: var(--accent); color: var(--text); } }
+@media (pointer: coarse) { .ref { position: relative; } .ref::before { content: ''; position: absolute; inset: -12px -6px; } }
+.link { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; transition: text-decoration-color var(--dur-press) ease; }
+@media (hover: hover) and (pointer: fine) { .link:hover { text-decoration-color: currentColor; } }
+.more-btn { justify-self: start; font: var(--text-ui); }
+@media (pointer: coarse) { .link { position: relative; } .link::before { content: ''; position: absolute; inset: -12px -4px; } }
+
+/* Composer: pinned to the column bottom */
+.field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent); border-radius: var(--radius-card); background: var(--surface); transition: border-color var(--dur-press) ease; }
+.field:focus-within { border-color: var(--text-secondary); }
+.field textarea { grid-column: 1 / -1; min-width: 0; min-height: 40px; max-height: 120px; padding: var(--space-2) var(--space-1) 0; border: 0; background: transparent; resize: none; outline: none; font-size: max(16px, 1rem); line-height: 1.5rem; }
+.field textarea::placeholder { color: var(--text-muted); }
+.field textarea:focus-visible { box-shadow: none; }
+.field .btn { grid-column: 2; min-width: 84px; }
+
+/* ---------- Results ---------- */
+.results { padding: var(--space-8) var(--space-10) 140px; }
+.results-in { max-width: 860px; }
+.res-head { display: grid; gap: var(--space-2); }
+.res-head h1 { font: var(--text-page); letter-spacing: -0.01em; transition: color var(--dur-pop) ease; }
+.res-head h1[data-busy] { color: var(--text-muted); }
+.sit { font: var(--text-ui); color: var(--text-secondary); }
+.folder-tab { display: none; }
+.list { margin-top: var(--space-6); transition: opacity var(--dur-pop) ease; }
+.list[aria-busy='true'] { opacity: 0.55; }
+.group + .group { margin-top: var(--space-10); }
+.gh { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.gh h2 { font: var(--text-title); }
+.gh h2 .muted { font-family: var(--font-sans); font-size: 1rem; }
+.info { position: relative; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; transition: color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+.info svg { width: 16px; height: 16px; }
+.info:active { transform: scale(0.92); }
+@media (hover: hover) and (pointer: fine) { .info:hover { color: var(--text); } }
+@media (pointer: coarse) { .info::before { content: ''; position: absolute; inset: -10px; } }
+.cards { display: grid; gap: var(--list-gap); }
+
+.pop { position: fixed; inset: auto; margin: 0; max-width: 260px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--text-secondary); font: var(--text-caption); box-shadow: var(--shadow-float);
+  opacity: 0; transform: translateY(-4px) scale(0.98); transform-origin: var(--origin, top left);
+  transition: opacity 150ms ease, transform 150ms var(--ease), overlay 150ms allow-discrete, display 150ms allow-discrete; }
+.pop:popover-open { opacity: 1; transform: none; transition-duration: var(--dur-pop); }
+@starting-style { .pop:popover-open { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+#pop-sit { max-width: calc(100vw - 32px); }
+.pop-form { display: grid; gap: var(--space-3); width: 280px; max-width: 100%; }
+.pop-form label { display: grid; gap: var(--space-1); color: var(--text-secondary); }
+.pop-form select { width: 100%; height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-tag); background: var(--bg); }
+@media (pointer: coarse) { .pop-form select { width: 100%; height: var(--control-h); } }
+
+/* ---------- Card (Silencio defaults) ---------- */
+.card { container: card / inline-size; position: relative; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); scroll-margin: 96px; transition: border-color var(--dur-pop) ease, box-shadow var(--dur-pop) var(--ease), background-color var(--dur-pop) ease; }
+.card-in { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 var(--space-4); padding: var(--space-2); }
+.card .photo-slot { border-radius: var(--space-2); align-self: start; }
+.c-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3) var(--space-1) 0; }
+.c-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); row-gap: 2px; align-items: baseline; }
+.title { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.dot { flex: none; width: 6px; height: 6px; border-radius: 50%; align-self: center; background: var(--text-muted); }
+.card[data-verdict='qualifies'] .dot { background: var(--positive); }
+.card[data-verdict='conditional'] .dot { background: var(--caution); }
+.card[data-verdict='unknown'] .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-muted); }
+.rank { font: var(--text-meta); color: var(--text-muted); }
+.addr { font: var(--address-font); color: var(--text); overflow-wrap: anywhere; }
+.area { grid-column: 1; grid-row: 2; font: var(--text-ui); color: var(--text-muted); }
+.price { grid-column: 2; grid-row: 1; font: var(--price-font); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.per { font: var(--text-caption); color: var(--text-muted); }
+.price-sub { grid-column: 2; grid-row: 2; display: grid; justify-items: end; font: var(--text-caption); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.metrics { font: var(--text-ui); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.reason { font: var(--text-caption); color: var(--caution); }
+.evidence { font: var(--text-ui); color: var(--text-secondary); }
+.cite { position: relative; font-family: var(--font-serif); font-size: 1rem; color: var(--text); }
+.confirm { font: var(--text-caption); color: var(--text-muted); }
+.c-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-top: auto; padding-top: var(--space-1); }
+.src { font: var(--text-caption); color: var(--text-muted); min-width: 0; }
+.acts { display: flex; align-items: center; gap: var(--space-4); }
+.btn-outline { border-color: var(--line-strong); }
+@media (hover: hover) and (pointer: fine) { .btn-outline:hover { border-color: var(--text); } }
+.done-mark { display: inline-flex; align-items: center; gap: var(--space-1); font: 500 0.8125rem/1.25rem var(--font-sans); color: var(--text-secondary); }
+.done-mark svg { width: 14px; height: 14px; }
+.card.is-hl { border-color: var(--line-strong); }
+.card.is-flash { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+.cite:has(.ring) { margin: 0 var(--space-2) 0 var(--space-1); }
+.ring { position: absolute; left: -10px; top: -7px; width: calc(100% + 20px); height: calc(100% + 14px); overflow: visible; pointer-events: none; }
+.ring path { fill: none; stroke: var(--pencil, var(--accent)); stroke-width: 1.5; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; }
+
+@container card (max-width: 560px) {
+  .card-in { grid-template-columns: 1fr; gap: var(--space-3); }
+  .card .photo-slot { aspect-ratio: 2 / 1; }
+  .c-body { padding: 0 var(--space-2) var(--space-2); }
+}
+@container card (max-width: 420px) {
+  .c-head { grid-template-columns: minmax(0, 1fr); }
+  .price, .price-sub { grid-column: 1; grid-row: auto; text-align: left; justify-items: start; }
+  .price { margin-top: var(--space-2); }
+}
+
+/* ---------- 2 · Clasificados: rows on hairline rules ---------- */
+[data-direction='clasificados'] .top, [data-direction='clasificados'] .dock { background: var(--bg); }
+[data-direction='clasificados'] .res-head h1 { font: 400 2.5rem/1.1 var(--font-serif); }
+[data-direction='clasificados'] .gh { margin-bottom: 0; padding-bottom: var(--space-3); border-bottom: 1px solid var(--text); }
+[data-direction='clasificados'] .card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+[data-direction='clasificados'] .card-in { grid-template-columns: 112px minmax(0, 1fr); gap: 0 var(--space-5); padding: var(--space-5) 0; }
+[data-direction='clasificados'] .card .photo-slot { border-radius: 2px; }
+[data-direction='clasificados'] .c-body { padding: 0; gap: var(--space-1); }
+[data-direction='clasificados'] .c-head { margin-bottom: var(--space-1); }
+[data-direction='clasificados'] .rank { font: var(--text-title); }
+[data-direction='clasificados'] .metrics, [data-direction='clasificados'] .src { font: var(--text-meta); color: var(--text-muted); }
+[data-direction='clasificados'] .metrics { color: var(--text-secondary); }
+[data-direction='clasificados'] .c-foot { padding-top: var(--space-2); }
+[data-direction='clasificados'] .btn-outline { padding: 0; border: 0; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { [data-direction='clasificados'] .btn-outline:hover { text-decoration-color: currentColor; } }
+[data-direction='clasificados'] .card.is-hl { background: color-mix(in srgb, var(--surface-raised) 50%, transparent); }
+[data-direction='clasificados'] .card.is-flash { box-shadow: none; background: var(--surface-raised); }
+[data-direction='clasificados'] .msg-user { border-radius: var(--radius-tag); }
+@container card (max-width: 560px) {
+  [data-direction='clasificados'] .card-in { grid-template-columns: 72px minmax(0, 1fr); gap: 0 var(--space-3); }
+  [data-direction='clasificados'] .card .photo-slot { aspect-ratio: 1 / 1; }
+}
+
+/* ---------- 3 · Carpeta: clean sheets, photo inset top-left ---------- */
+[data-direction='carpeta'] .card { box-shadow: var(--shadow-raise); }
+[data-direction='carpeta'] .card-in { grid-template-columns: 120px minmax(0, 1fr); gap: 0 var(--space-4); padding: var(--space-4); }
+[data-direction='carpeta'] .metrics, [data-direction='carpeta'] .reason, [data-direction='carpeta'] .evidence, [data-direction='carpeta'] .confirm { margin-top: var(--space-2); }
+[data-direction='carpeta'] .c-body { display: contents; }
+[data-direction='carpeta'] .card .photo-slot { grid-row: 1 / span 5; align-self: start; border-radius: var(--radius-tag); }
+[data-direction='carpeta'] .c-head, [data-direction='carpeta'] .metrics, [data-direction='carpeta'] .reason, [data-direction='carpeta'] .evidence, [data-direction='carpeta'] .confirm { grid-column: 2; }
+[data-direction='carpeta'] .c-foot { grid-column: 1 / -1; }
+[data-direction='carpeta'] .c-foot { padding-top: var(--space-3); border-top: 1px solid var(--line); margin-top: var(--space-3); }
+[data-direction='carpeta'] .folder-tab { display: inline-flex; align-items: center; height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-control) var(--radius-control) 0 0; background: var(--manila); color: var(--on-manila); font: 500 0.8125rem/1 var(--font-sans); }
+[data-direction='carpeta'] .sit { display: grid; justify-items: start; margin-top: var(--space-2); }
+[data-direction='carpeta'] .sit-line { padding: var(--space-2) var(--space-4); border-radius: 0 var(--radius-control) var(--radius-control) var(--radius-control); background: var(--manila); color: var(--on-manila); }
+[data-direction='carpeta'] .sit-line .link { color: var(--on-manila); text-decoration-color: var(--manila-line); }
+@container card (max-width: 560px) {
+  [data-direction='carpeta'] .card-in { grid-template-columns: 96px minmax(0, 1fr); padding: var(--space-3); }
+  [data-direction='carpeta'] .card .photo-slot { aspect-ratio: 3 / 2; grid-row: 1; }
+  [data-direction='carpeta'] .c-head { grid-row: 1; }
+  [data-direction='carpeta'] .metrics, [data-direction='carpeta'] .reason, [data-direction='carpeta'] .evidence, [data-direction='carpeta'] .confirm { grid-column: 1 / -1; }
+}
+
+/* ---------- 4 · Ventana: photo-led, two per row on wide screens ---------- */
+[data-direction='ventana'] .results-in { max-width: 1080px; }
+[data-direction='ventana'] .card-in { grid-template-columns: 1fr; gap: var(--space-3); padding: var(--space-2); }
+[data-direction='ventana'] .card .photo-slot { border-radius: var(--space-3); aspect-ratio: 16 / 10; }
+[data-direction='ventana'] .c-body { padding: var(--space-1) var(--space-3) var(--space-3); }
+[data-direction='ventana'] .card[data-verdict='qualifies'] .dot { display: none; }
+[data-direction='ventana'] .card[data-verdict='qualifies'] .addr::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: var(--space-2); border-radius: 1px; background: var(--accent); vertical-align: 0.1em; }
+@media (min-width: 1200px) { [data-direction='ventana'] .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Inquiry sheet ---------- */
+dialog.sheet { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float);
+  transform: translateX(100%); transition: transform 200ms var(--ease), overlay 200ms allow-discrete, display 200ms allow-discrete; }
+dialog.sheet[open] { transform: none; transition: transform 360ms var(--ease-drawer), overlay 360ms allow-discrete, display 360ms allow-discrete; }
+@starting-style { dialog.sheet[open] { transform: translateX(100%); } }
+dialog.sheet::backdrop { background: var(--scrim); opacity: 0; transition: opacity 200ms ease, overlay 200ms allow-discrete, display 200ms allow-discrete; }
+dialog.sheet[open]::backdrop { opacity: 1; transition-duration: 360ms; }
+@starting-style { dialog.sheet[open]::backdrop { opacity: 0; } }
+.sheet-in { display: flex; flex-direction: column; height: 100%; }
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-5) var(--space-6) var(--space-4); border-bottom: 1px solid var(--line); }
+.sheet-head h2 { font: var(--text-title); }
+.sheet-head p { font: var(--text-ui); color: var(--text-muted); }
+.icon-btn { width: var(--control-h-sm); padding: 0; }
+.icon-btn svg { width: 16px; height: 16px; }
+@media (pointer: coarse) { .icon-btn { width: var(--control-h); } }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-5) var(--space-6); display: grid; align-content: start; gap: var(--space-5); }
+.sheet-foot { display: flex; justify-content: flex-end; padding: var(--space-4) var(--space-6) calc(var(--space-4) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.f { display: grid; gap: var(--space-1); }
+.f label { font: 500 0.875rem/1.25rem var(--font-sans); color: var(--text-secondary); }
+.f label .muted { font-weight: 400; }
+.f input, .f textarea { width: 100%; height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--bg); transition: border-color var(--dur-press) ease; }
+.f textarea { height: auto; min-height: 72px; padding: var(--space-2) var(--space-3); resize: vertical; }
+.f input[aria-invalid='true'] { border-color: var(--negative); }
+.hint { font: var(--text-caption); color: var(--text-muted); }
+.err { font: var(--text-caption); color: var(--negative); }
+.err:empty { display: none; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.shared { display: grid; gap: var(--space-3); }
+.shared-box { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.shared h3 { font: 500 0.875rem/1.25rem var(--font-sans); }
+.shared ul { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.shared li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); font: var(--text-ui); }
+.shared li .muted { font: var(--text-caption); }
+.shared li .verdict { grid-column: 2; grid-row: 1 / span 2; align-self: start; text-align: right; }
+.shared .foot-note { font: var(--text-caption); color: var(--text-muted); }
+[data-direction='carpeta'] .shared .folder-tab { display: inline-flex; justify-self: start; }
+[data-direction='carpeta'] .shared { gap: 0; }
+[data-direction='carpeta'] .shared-box { border-color: var(--manila-line); border-top-left-radius: 0; }
+.success { display: grid; gap: var(--space-3); justify-items: start; }
+.success:focus { outline: none; }
+.success h3 { font: var(--text-section); }
+.success p { color: var(--text-secondary); }
+.success .btn { margin-top: var(--space-3); }
+.sent-check { width: 28px; height: 28px; color: var(--text); }
+.btn[data-loading] { opacity: 0.7; cursor: progress; }
+
+@media (max-width: 720px) {
+  dialog.sheet { inset: auto 0 0 0; width: 100%; height: auto; max-height: 92dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: var(--radius-panel) var(--radius-panel) 0 0; transform: translateY(100%); }
+  @starting-style { dialog.sheet[open] { transform: translateY(100%); } }
+  .sheet-in { max-height: 92dvh; }
+  .two { grid-template-columns: 1fr; }
+  .shared li { grid-template-columns: minmax(0, 1fr); }
+  .shared li .verdict { grid-column: 1; grid-row: auto; justify-self: start; margin-top: var(--space-1); }
+  .sheet-head, .sheet-body, .sheet-foot { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .sheet-foot .btn { width: 100%; }
+}
+
+/* ---------- Stacked layout ---------- */
+@media (max-width: 900px) {
+  .ws { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side-scroll { overflow: visible; padding: var(--space-5) var(--space-4); }
+  .crit { padding: var(--space-4); }
+  .dock { padding: var(--space-3) var(--space-4) var(--space-4); }
+  .results { padding: var(--space-6) var(--space-4) 120px; }
+  .top { padding: 0 var(--space-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  li[data-state='active'] .tick::before { animation: none; }
+  .chip-x:active, .ref:active, .info:active { transform: none; }
+  .pop, .pop:popover-open { transform: none; }
+  @starting-style { .pop:popover-open { transform: none; } }
+  dialog.sheet, dialog.sheet[open] { transform: none; opacity: 0; transition: opacity 150ms ease, overlay 150ms allow-discrete, display 150ms allow-discrete; }
+  dialog.sheet[open] { opacity: 1; transition-duration: 200ms; }
+  @starting-style { dialog.sheet[open] { transform: none; opacity: 0; } }
+}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script src="../../shared/data.js"></script>
+<script src="../../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const num = (s) => (s ? Number(String(s).replace(/\D/g, '')) : 0);
+  const nb = (s) => String(s).replace(/ /g, ' ');
+  const joinEs = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a.at(-1));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ICON = {
+    x: '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 3l6 6M9 3L3 9"/></svg>',
+    tick: '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5l2.5 2.5 4.5-5.5"/></svg>',
+    info: '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v4M8 4.9v.1"/></svg>',
+    close: '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  };
+
+  // ── Inventory: the 10 captured listings plus six from the same search that rank lower (from round-1 refine.html). ──
+  const EXTRA = {
+    'Dorrego al 2700': { balcony: ['published', 'balcón francés al frente'], pets: 'yes' },
+    'Luis María Campos al 1000': { balcony: ['published', 'balcón aterrazado'], pets: 'cond' },
+    'Juan Francisco Seguí al 4600': { balcony: ['published', 'Salida a balcón corrido'], silence: ['inferred', 'piso alto, contrafrente'], pets: 'cond' },
+    'Avenida Córdoba 3700': { balcony: ['published', 'con balcón'] },
+    'Cabrera al 5100': { balcony: ['inferred', null] },
+  };
+  const POOL = [
+    ...H.listings.map((l) => ({ ...l, base: l.rank, light: [l.matches[0].prov, l.matches[0].quote], ...(EXTRA[l.street] || {}) })),
+    { street: 'Thames al 1600', area: 'Palermo Soho', barrio: 'Palermo', price: '$ 820.000', currency: 'ARS', expensas: '$ 150.000', amb: 2, dorm: 1, banos: 1, m2: 46, verdict: 'qualifies', light: ['published', 'muy luminoso'], balcony: ['published', 'balcón aterrazado'], silence: ['published', 'contrafrente, muy silencioso'], source: 'Zonaprop', base: 11 },
+    { street: 'Arévalo al 1900', area: 'Palermo Hollywood', barrio: 'Palermo', price: 'USD 950', currency: 'USD', approxArs: '≈ $ 1.092.500', expensas: '$ 210.000', amb: 2, dorm: 1, banos: 1, m2: 40, verdict: 'unknown', light: ['published', 'luminoso'], balcony: ['published', 'balcón con vista abierta'], silence: ['published', 'calle tranquila'], source: 'Zonaprop', base: 12 },
+    { street: 'Gurruchaga al 2100', area: 'Palermo Soho', barrio: 'Palermo', price: '$ 980.000', currency: 'ARS', expensas: '$ 230.000', amb: 3, dorm: 2, banos: 1, m2: 70, verdict: 'qualifies', light: ['published', 'excelente luz'], pets: 'yes', source: 'Zonaprop', base: 3.5 },
+    { street: 'Lacroze al 3200', area: '', barrio: 'Colegiales', price: '$ 720.000', currency: 'ARS', expensas: '$ 140.000', amb: 2, dorm: 1, banos: 1, m2: 44, verdict: 'qualifies', light: ['published', 'luminoso'], balcony: ['published', 'balcón al frente'], silence: ['inferred', 'cuadra residencial'], pets: 'yes', source: 'Zonaprop', base: 2.5 },
+    { street: 'Conde al 1100', area: '', barrio: 'Colegiales', price: '$ 780.000', currency: 'ARS', expensas: '$ 120.000', amb: 2, dorm: 1, banos: 1, m2: 42, verdict: 'unknown', light: ['inferred', null], balcony: ['published', 'balcón corrido'], source: 'Zonaprop', base: 8.5 },
+    { street: 'Malabia al 400', area: '', barrio: 'Villa Crespo', price: '$ 690.000', currency: 'ARS', expensas: '$ 95.000', amb: 2, dorm: 1, banos: 1, m2: 38, verdict: 'conditional', conditionLabel: 'Depende de tus ingresos', light: ['published', 'muy luminoso'], balcony: ['published', 'balconcito'], source: 'Zonaprop', base: 5.5 },
+  ].map((l) => ({ ...l, key: l.street, priceArs: l.currency === 'USD' ? num(l.approxArs) : num(l.price) }));
+
+  const CRIT = {
+    amb2: { label: '2 ambientes', short: '2 ambientes', group: 'amb', test: (l) => l.amb === 2 },
+    amb3: { label: '3 ambientes', short: '3 ambientes', group: 'amb', test: (l) => l.amb === 3 },
+    palermo: { label: 'Palermo', short: 'Palermo', barrio: 'Palermo' },
+    colegiales: { label: 'Colegiales', short: 'Colegiales', barrio: 'Colegiales' },
+    villacrespo: { label: 'Villa Crespo', short: 'Villa Crespo', barrio: 'Villa Crespo' },
+    luz: { label: 'Luz natural', short: 'luz natural', pref: true },
+    balcon: { label: 'Con balcón', short: 'balcón', test: (l) => !!l.balcony },
+    silencio: { label: 'Silencio', short: 'silencio', pref: true },
+    max800: { label: 'Hasta $ 800.000', short: 'hasta $ 800.000', group: 'max', test: (l) => l.priceArs <= 800000 },
+    max1m: { label: 'Hasta $ 1.000.000', short: 'hasta $ 1.000.000', group: 'max', test: (l) => l.priceArs <= 1000000 },
+  };
+  const BASE = ['amb2', 'palermo', 'luz'];
+  const ORDER = ['qualifies', 'conditional', 'unknown'];
+  const VORD = { qualifies: 0, conditional: 1, unknown: 2 };
+  const SIL = { published: 4, inferred: 2 };
+  const SECTION = { qualifies: 'Calificás', conditional: 'Con condiciones', unknown: 'A confirmar' };
+  const MEANING = {
+    qualifies: 'Cumplís todo lo que pide el aviso',
+    conditional: 'Una parte la decide la inmobiliaria o tu ingreso exacto',
+    unknown: 'El aviso no publica requisitos o pide algo que no declaraste',
+  };
+
+  function search(keys) {
+    const barrios = keys.filter((k) => CRIT[k].barrio).map((k) => CRIT[k].barrio);
+    const score = (l) => (keys.includes('luz') ? l.base : l.priceArs / 100000) - (keys.includes('silencio') ? SIL[l.silence?.[0]] || 0 : 0);
+    return POOL
+      .filter((l) => (!barrios.length || barrios.includes(l.barrio)) && keys.every((k) => !CRIT[k].test || CRIT[k].test(l)))
+      .sort((a, b) => score(a) - score(b))
+      .slice(0, 10)
+      .sort((a, b) => VORD[a.verdict] - VORD[b.verdict] || score(a) - score(b));
+  }
+  function whyOut(l, keys) {
+    const barrios = keys.filter((k) => CRIT[k].barrio).map((k) => CRIT[k].barrio);
+    if (barrios.length && !barrios.includes(l.barrio)) return `no está en ${joinEs(barrios)}`;
+    if (keys.includes('balcon') && !l.balcony) return 'el aviso no menciona balcón';
+    return 'quedó más abajo';
+  }
+  function parse(text) {
+    const t = text.toLowerCase();
+    const add = [];
+    if (/\b3\s*amb/.test(t)) add.push('amb3');
+    else if (/\b2\s*amb/.test(t)) add.push('amb2');
+    if (/balc/.test(t)) add.push('balcon');
+    if (/silen|tranquil|ruido/.test(t)) add.push('silencio');
+    if (/luz|lumin/.test(t)) add.push('luz');
+    if (/800/.test(t)) add.push('max800');
+    else if (/1\.?000\.?000|un mill/.test(t)) add.push('max1m');
+    if (/colegiales/.test(t)) add.push('colegiales');
+    if (/villa crespo/.test(t)) add.push('villacrespo');
+    if (/palermo/.test(t)) add.push('palermo');
+    return add;
+  }
+
+  // ── Card content ──
+  const REASON = {
+    'Luis María Campos al 1000': 'Pide «ACEPTA UNA MASCOTA PEQUEÑA»: decide la inmobiliaria',
+    'Gorriti 4800': 'Pide ingresos de $ 2.550.000 · tu banda llega a $ 3.000.000',
+    'Juan Francisco Seguí al 4600': 'Pide «Apto mascotas pequeñas»: decide la inmobiliaria',
+    'Malabia al 400': 'Depende de tu ingreso exacto',
+  };
+  const FACT = { balcon: ['Balcón', 'inferido', 'balcony'], silencio: ['Silencio', 'inferido', 'silence'], luz: ['Luz natural alta', 'inferida', 'light'] };
+  // Long quotes keep the words around the phrase that proves it; cuts are marked with an ellipsis.
+  const KEYWORD = { light: /lumin|luz|ventanal|sol/i, balcony: /balc/i, silence: /silen|tranq|contrafrente/i };
+  function clip(q, field) {
+    if (q.length <= 44) return q;
+    const w = q.split(' ');
+    const i = Math.max(0, w.findIndex((x) => KEYWORD[field].test(x)));
+    const a = Math.max(0, i - 2), b = Math.min(w.length, i + 1);
+    return (a > 0 ? '…' : '') + w.slice(a, b).join(' ') + (b < w.length ? '…' : '');
+  }
+  function evidence(l, keys) {
+    for (const k of ['balcon', 'silencio', 'luz']) {
+      if (!keys.includes(k)) continue;
+      const [label, inf, field] = FACT[k];
+      const f = l[field];
+      if (!f || f[0] === 'missing') continue;
+      const q = f[1] ? `<span class="cite">«${esc(clip(f[1], field))}»</span>` : '';
+      return f[0] === 'published' ? `${label}, ${q}` : `${label}, <span class="muted">${inf}</span>${q ? ` de ${q}` : ''}`;
+    }
+    return '';
+  }
+  function missing(l, keys) {
+    const m = [];
+    if (keys.includes('luz') && (!l.light || l.light[0] === 'missing')) m.push('luz');
+    if (keys.includes('silencio') && !l.silence) m.push('silencio');
+    if (l.verdict === 'qualifies' && !l.pets) m.push('mascotas');
+    return m;
+  }
+  const metrics = (l) => [
+    `${l.amb} amb`,
+    l.dorm && `${l.dorm} dorm`,
+    l.banos && `${l.banos} ${l.banos === 1 ? 'baño' : 'baños'}`,
+    l.m2 && `${l.m2} m²`,
+  ].filter(Boolean).map(nb).join(' · ');
+
+  function card(l, rank, keys, st) {
+    const ev = evidence(l, keys);
+    const miss = missing(l, keys);
+    const src = [l.source, l.agency].filter(Boolean).join(' · ');
+    let acts;
+    if (l.managed && st.inquired) acts = `<span class="done-mark">${ICON.tick}Consultada hoy</span><a class="link" href="#" data-noop>Ver aviso</a>`;
+    else if (l.managed) acts = `<a class="link" href="#" data-noop>Ver aviso</a><button class="btn btn-primary" type="button" data-inquire>Consultar</button>`;
+    else acts = `<a class="btn btn-outline" href="https://www.zonaprop.com.ar/" target="_blank" rel="noopener">Ver en ${l.source} <span aria-hidden="true">↗</span></a>`;
+    return `
+      <article class="card" id="card-${slug(l.key)}" data-key="${esc(l.key)}" data-verdict="${l.verdict}" aria-labelledby="t-${slug(l.key)}">
+        <div class="card-in">
+          <div class="photo-slot" data-light="${(rank % 3) + 1}" role="img" aria-label="Foto del aviso"></div>
+          <div class="c-body">
+            <div class="c-head">
+              <div class="title"><span class="dot" aria-hidden="true"></span><span class="rank">${rank}</span><h3 class="addr" id="t-${slug(l.key)}">${esc(l.street)}</h3></div>
+              ${l.area ? `<p class="area">${esc(l.area)}</p>` : ''}
+              <p class="price"><span>${nb(l.price)}</span> <span class="per">/mes</span></p>
+              <p class="price-sub">${l.approxArs ? `<span>${nb(l.approxArs)} estimado</span>` : ''}<span>${l.expensas ? `+ ${nb(l.expensas)} expensas` : 'Expensas sin publicar'}</span></p>
+            </div>
+            <p class="metrics">${metrics(l)}</p>
+            ${l.verdict === 'conditional' ? `<p class="reason">${REASON[l.key] || l.conditionLabel}</p>` : ''}
+            ${ev ? `<p class="evidence">${ev}</p>` : ''}
+            ${miss.length ? `<p class="confirm">A confirmar: ${joinEs(miss)}</p>` : ''}
+            <div class="c-foot"><span class="src">${esc(src)}</span><span class="acts">${acts}</span></div>
+          </div>
+        </div>
+      </article>`;
+  }
+  function listHTML(results, keys, st) {
+    let rank = 0;
+    return ORDER.map((v) => {
+      const items = results.filter((l) => l.verdict === v);
+      if (!items.length) return '';
+      return `<section class="group" data-v="${v}" aria-labelledby="gh-${v}">
+        <div class="gh"><h2 id="gh-${v}">${SECTION[v]} <span class="muted">· ${items.length}</span></h2><button class="info" type="button" popovertarget="pop-${v}" aria-label="Qué significa ${SECTION[v]}">${ICON.info}</button></div>
+        <div class="cards">${items.map((l) => card(l, ++rank, keys, st)).join('')}</div>
+      </section>`;
+    }).join('') || '<p class="secondary">Ningún departamento cumple todo esto. Quitá un criterio para ver más.</p>';
+  }
+
+  // ── Situation ──
+  const SIT_Q = [
+    { k: 'guarantee', label: 'Garantía', opts: ['Propietaria', 'Seguro de caución', 'Recibos de un garante', 'No tengo'] },
+    { k: 'proof', label: 'Ingresos comprobables', opts: ['Sí', 'No'] },
+    { k: 'income', label: 'Ingreso por mes', opts: ['Hasta $1M', '$1M a $2M', '$2M a $3M', 'Más de $3M', 'Prefiero no decir'] },
+    { k: 'pets', label: 'Mascotas', opts: ['No', 'Perro', 'Gato', 'Otra'] },
+  ];
+  const sitSummary = (s) => [
+    { Propietaria: 'Propietaria', 'Seguro de caución': 'Caución', 'Recibos de un garante': 'Recibos de garante', 'No tengo': 'Sin garantía' }[s.guarantee],
+    s.proof === 'Sí' ? 'ingresos comprobables' : 'sin comprobantes',
+    { No: 'sin mascotas', Perro: 'perro', Gato: 'gato', Otra: 'otra mascota' }[s.pets],
+    s.income === 'Prefiero no decir' ? null : s.income,
+  ].filter(Boolean).join(' · ');
+  function sharedRows(s) {
+    const g = ['Propietaria', 'Seguro de caución'].includes(s.guarantee);
+    const inc = { 'Hasta $1M': ['$1.000.000 o menos', 'no'], '$1M a $2M': ['$1.000.000 a $2.000.000', 'no'], '$2M a $3M': ['$2.000.000 a $3.000.000', 'dep'], 'Más de $3M': ['más de $3.000.000', 'si'], 'Prefiero no decir': [null, 'nd'] }[s.income];
+    return [
+      { req: 'Acepta garantía propietaria o seguro de caución', dec: s.guarantee === 'No tengo' ? 'Sin garantía' : s.guarantee, v: g ? ['qualifies', 'Cumplís'] : ['unknown', 'No lo cumplís'] },
+      { req: 'Ingresos de 3 veces el alquiler', dec: inc[0], v: { si: ['qualifies', 'Cumplís'], dep: ['conditional', 'Depende de tu monto exacto'], no: ['unknown', 'No lo cumplís'], nd: ['unknown', 'Sin declarar'] }[inc[1]] },
+    ];
+  }
+
+  // ── Reply: visible part ≤60 words, the rest behind "Leer completo" ──
+  const REPLY = [
+    'De 34 avisos, 5 no aceptan tu situación. Estas tres sí:',
+    '#1 · Bonpland 2348. Acepta caución («APTO GARANTIA FINAER») y es la más barata, aunque tiene 35 m².',
+    '#2 · Dorrego al 2700. Acepta perro, 60 m². En dólares queda arriba de tu presupuesto.',
+    '#3 · Bulnes 1455. Acepta caución. No dice nada de luz ni de perros: preguntá antes de visitar.',
+    'Gorriti 4800 la publica Inmobiliaria Demo en Hausy, así que podés consultarle desde acá. Pide ingresos de $ 2.550.000 y tu banda llega a $ 3.000.000: depende de tu monto exacto.',
+    'Los precios en dólares los pasé a pesos al cambio de hoy, como referencia.',
+  ].join('\n\n');
+  const VISIBLE_BLOCKS = 4;
+  const REF_KEY = { 1: 'Bonpland 2348', 2: 'Dorrego al 2700', 3: 'Bulnes 1455' };
+  const STEPS = ['Entendí: 2 amb · Palermo · luz', `${H.stats.found} avisos`, `${H.stats.refused} no aceptan tu situación`, 'Ordenando'];
+  const T = { step1: 350, step2: 700, cards: 1000, firstToken: 1400, burst: 240 };
+
+  function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+  // rAF drain: per frame show max(2, ceil(buffer/10)) chars.
+  function drainPacer(push) {
+    let buf = '', raf = 0, done = false, onEmpty = null;
+    const step = () => {
+      raf = 0;
+      const n = Math.min(buf.length, Math.max(2, Math.ceil(buf.length / 10)));
+      if (n > 0) { push(buf.slice(0, n)); buf = buf.slice(n); }
+      if (buf) raf = requestAnimationFrame(step);
+      else if (done) { onEmpty?.(); onEmpty = null; }
+    };
+    return {
+      add(t) { buf += t; if (!raf) raf = requestAnimationFrame(step); },
+      finish(cb) { done = true; onEmpty = cb; if (!raf) step(); },
+      cancel() { cancelAnimationFrame(raf); raf = 0; buf = ''; onEmpty = null; },
+    };
+  }
+  // Incremental renderer: '#N · ' items become buttons; each block keeps one stable node.
+  function renderer(visible, more, { onMore, onParagraph }) {
+    let all = '', cur = 0;
+    const blocks = [];
+    const create = (i, text, final) => {
+      if (!text.trim()) return null;
+      if (!final && text.startsWith('#') && !/^#\d+ · /.test(text) && text.length < 6) return null;
+      const el = document.createElement('p');
+      const node = document.createTextNode('');
+      const m = text.match(/^#(\d+) · /);
+      if (m) {
+        const k = REF_KEY[m[1]];
+        el.className = 'item';
+        el.innerHTML = `<button class="ref" type="button" data-ref="${esc(k)}" aria-label="Ver #${m[1]}, ${esc(k)}">#${m[1]}</button>`;
+      }
+      el.append(node);
+      (i < VISIBLE_BLOCKS ? visible : more).append(el);
+      if (i >= VISIBLE_BLOCKS) onMore();
+      return { node, skip: m ? m[0].length : 0, written: 0 };
+    };
+    const sync = (i, text, final) => {
+      if (!blocks[i]) blocks[i] = create(i, text, final);
+      const b = blocks[i];
+      if (!b) return;
+      const body = text.slice(b.skip);
+      if (body.length > b.written) { b.node.appendData(body.slice(b.written)); b.written = body.length; }
+      if (final && !b.final) { b.final = true; onParagraph(text); }
+    };
+    return {
+      push(d) {
+        all += d;
+        const ps = all.split('\n\n');
+        for (let i = cur; i < ps.length; i++) sync(i, ps[i], i < ps.length - 1);
+        cur = ps.length - 1;
+      },
+      end() { const ps = all.split('\n\n'); sync(ps.length - 1, ps.at(-1), true); },
+    };
+  }
+
+  // ── Markup ──
+  function shell(key) {
+    return `
+      <header class="top"><a class="logo" href="#" aria-label="hausy, inicio" data-noop>hausy</a><button class="btn btn-ghost" type="button" data-restart>Empezar de nuevo</button></header>
+      <div class="ws">
+        <aside class="side" aria-label="Tu búsqueda">
+          <div class="crit" aria-label="Criterios" data-crit></div>
+          <div class="side-scroll" data-scroll>
+            <div class="convo" data-convo>
+              <p class="msg-user">${esc(H.query)}</p>
+              <div class="msg-bot" data-msg aria-busy="true">
+                <ol class="steps" aria-label="Progreso"></ol>
+                <div class="reading"></div>
+                <div class="more" id="reply-more" hidden></div>
+                <button class="link more-btn" type="button" aria-expanded="false" aria-controls="reply-more" hidden data-more>Leer completo</button>
+              </div>
+            </div>
+          </div>
+          <form class="dock" data-composer novalidate>
+            <label class="sr-only" for="fu">Sumá a tu búsqueda</label>
+            <div class="field"><textarea id="fu" rows="1" placeholder="Agregá algo, como con balcón" enterkeyhint="send"></textarea><button class="btn btn-primary" type="submit" data-send>Detener</button></div>
+          </form>
+        </aside>
+        <section class="results" aria-labelledby="res-title">
+          <div class="results-in">
+            <div class="res-head" data-head hidden>
+              <h1 id="res-title" data-count>10 departamentos</h1>
+              <div class="sit"><span class="folder-tab">Tu situación</span><p class="sit-line"><span data-sit></span> · <button class="link" type="button" popovertarget="pop-sit" data-sit-edit>Editar</button></p></div>
+            </div>
+            <div class="list" data-list aria-busy="false"></div>
+          </div>
+        </section>
+      </div>
+      ${ORDER.map((v) => `<div class="pop" id="pop-${v}" popover>${MEANING[v]}</div>`).join('')}
+      <div class="pop" id="pop-sit" popover><form class="pop-form" data-sit-form>${SIT_Q.map((q) => `<label>${q.label}<select name="${q.k}">${q.opts.map((o) => `<option>${o}</option>`).join('')}</select></label>`).join('')}</form></div>
+      <p class="sr-only" aria-live="polite" data-live></p>
+      <dialog class="sheet" aria-labelledby="sheet-t">
+        <form class="sheet-in" method="dialog" novalidate data-inq>
+          <header class="sheet-head"><div><h2 id="sheet-t">Consulta a ${H.inquiry.agency}</h2><p>${H.inquiry.listing}</p></div><button class="btn btn-ghost icon-btn" type="button" data-close aria-label="Cerrar">${ICON.close}</button></header>
+          <div class="sheet-body" data-inq-body>
+            <div class="f"><label for="q-name">Nombre</label><input id="q-name" name="name" autocomplete="name" aria-describedby="q-name-err"><p class="err" id="q-name-err" data-err="name"></p></div>
+            <div class="f">
+              <div class="two">
+                <div class="f"><label for="q-email">Email</label><input id="q-email" name="email" type="email" inputmode="email" autocomplete="email" aria-describedby="q-hint q-email-err"><p class="err" id="q-email-err" data-err="email"></p></div>
+                <div class="f"><label for="q-wa">WhatsApp</label><input id="q-wa" name="wa" type="tel" inputmode="tel" autocomplete="tel" placeholder="+54 9 11 5555 5555" aria-describedby="q-hint q-wa-err"><p class="err" id="q-wa-err" data-err="wa"></p></div>
+              </div>
+              <p class="hint" id="q-hint">Email o WhatsApp: con uno alcanza</p>
+              <p class="err" data-err="contact"></p>
+            </div>
+            <div class="f"><label for="q-msg">Mensaje <span class="muted">· opcional</span></label><textarea id="q-msg" name="msg" rows="2" placeholder="¿Aceptan un perro mediano?"></textarea></div>
+            <section class="shared" aria-labelledby="shared-t">
+              ${key === 'carpeta' ? `<span class="folder-tab" id="shared-t">Lo que recibe ${H.inquiry.agency}</span>` : ''}
+              <div class="shared-box">
+                ${key === 'carpeta' ? '' : `<h3 id="shared-t">Lo que recibe ${H.inquiry.agency}</h3>`}
+                <ul data-shared></ul>
+                <p class="foot-note">También van tu nombre, contacto y mensaje. Tu presupuesto y lo que viste, no.</p>
+              </div>
+            </section>
+          </div>
+          <footer class="sheet-foot" data-inq-foot><button class="btn btn-primary btn-lg" type="submit" data-submit>Enviar consulta</button></footer>
+        </form>
+      </dialog>`;
+  }
+
+  // ── One workspace run ──
+  function workspace(stage, key) {
+    const $ = (s) => stage.querySelector(s);
+    const ui = {
+      side: $('.side'), scroll: $('[data-scroll]'), dock: $('[data-composer]'), results: $('.results'),
+      crit: $('[data-crit]'), convo: $('[data-convo]'), msg: $('[data-msg]'), steps: $('.steps'), reading: $('.reading'),
+      more: $('#reply-more'), moreBtn: $('[data-more]'), form: $('[data-composer]'), ta: $('#fu'), send: $('[data-send]'),
+      head: $('[data-head]'), count: $('[data-count]'), list: $('[data-list]'), live: $('[data-live]'), sit: $('[data-sit]'),
+      dlg: $('dialog.sheet'),
+    };
+    const timers = [];
+    const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+    const st = {
+      keys: [...BASE], results: search(BASE), inquired: false, streaming: true, refine: null, ringDrawn: false,
+      sit: { guarantee: 'Seguro de caución', proof: 'Sí', income: '$2M a $3M', pets: 'Perro' },
+    };
+    let pacer = null;
+    let follow = true;
+    ui.scroll.addEventListener('scroll', () => { follow = ui.scroll.scrollHeight - ui.scroll.scrollTop - ui.scroll.clientHeight < 48; }, { passive: true });
+    const keepBottom = () => { if (follow && getComputedStyle(ui.scroll).overflowY === 'auto') ui.scroll.scrollTop = ui.scroll.scrollHeight; };
+    const announce = (t) => { ui.live.textContent = t; };
+    const setSend = (busy) => { ui.send.textContent = busy ? 'Detener' : 'Sumar'; };
+    const countText = (n) => (n === 0 ? 'Ningún departamento' : n === 1 ? '1 departamento' : `${n} departamentos`);
+
+    // Chips
+    function renderChips(enter = []) {
+      ui.crit.innerHTML = st.keys.map((k) => `<span class="chip" data-k="${k}">${CRIT[k].label}<button class="chip-x" type="button" data-remove="${k}" aria-label="Quitar ${CRIT[k].label}">${ICON.x}</button></span>`).join('');
+      enter.forEach((k) => ui.crit.querySelector(`[data-k="${k}"]`)?.animate(
+        reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1, transform: 'none' }],
+        { duration: 200, easing: EASE }));
+    }
+    renderChips();
+    ui.sit.textContent = sitSummary(st.sit);
+    const sitForm = $('[data-sit-form]');
+    SIT_Q.forEach((q) => { sitForm.elements[q.k].value = st.sit[q.k]; });
+    sitForm.addEventListener('change', () => { SIT_Q.forEach((q) => { st.sit[q.k] = sitForm.elements[q.k].value; }); ui.sit.textContent = sitSummary(st.sit); });
+
+    // Results
+    function renderList(entrance) {
+      ui.list.innerHTML = listHTML(st.results, st.keys, st);
+      ui.count.textContent = countText(st.results.length);
+      if (key === 'clasificados') ring(false);
+      if (!entrance) return [];
+      const cards = [...ui.list.querySelectorAll('.card')];
+      const rm = reduced();
+      const delays = [0, 40, 70];
+      const anims = cards.map((el, i) => (i < 3 && entrance === 'first'
+        ? el.animate(rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: rm ? 0 : delays[i], easing: EASE, fill: 'backwards' })
+        : el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: entrance === 'first' ? 100 : 0, easing: 'ease-out', fill: 'backwards' })));
+      ui.list.querySelectorAll('.gh').forEach((el) => anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'backwards' })));
+      return anims;
+    }
+    // Clasificados signature: a pencil ring around #1's quote, drawn once.
+    function ring(draw) {
+      const first = ui.list.querySelector('.card .cite');
+      const firstCard = ui.list.querySelector('.card');
+      if (!first || !firstCard?.contains(first) || first.textContent.length > 26 || first.querySelector('.ring')) return;
+      first.insertAdjacentHTML('beforeend', '<svg class="ring" viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M12 27 C 7 13, 44 4, 70 6 C 99 8, 117 16, 112 28 C 107 39, 70 41, 45 39 C 19 37, 3 30, 9 19 C 13 12, 24 8, 37 7"/></svg>');
+      if (!draw) return;
+      const path = first.querySelector('.ring path');
+      path.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: reduced() ? 200 : 600, easing: EASE, fill: 'backwards' });
+    }
+
+    // Arrival via Split: the panel slides 24px in 280ms, results fade after 120ms.
+    const rm0 = reduced();
+    [ui.crit, ui.scroll, ui.dock].forEach((el) => el.animate(rm0 ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateX(-24px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE, fill: 'backwards' }));
+    ui.results.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 120, easing: 'ease-out', fill: 'backwards' });
+
+    // Pasos verificables: the single loading indicator.
+    function step(i) {
+      ui.steps.querySelectorAll('[data-state="active"]').forEach((li) => { li.dataset.state = 'done'; li.querySelector('.tick').innerHTML = ICON.tick; });
+      if (i == null) return;
+      ui.steps.insertAdjacentHTML('beforeend', `<li data-state="active"><span class="tick" aria-hidden="true"></span>${STEPS[i]}</li>`);
+      if (!reduced()) ui.steps.lastElementChild.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
+      announce(STEPS[i]);
+      keepBottom();
+    }
+    step(0);
+    later(() => step(1), T.step1);
+    later(() => step(2), T.step2);
+    later(async () => {
+      step(3);
+      ui.head.hidden = false;
+      const anims = renderList('first');
+      ui.head.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      await Promise.allSettled(anims.map((a) => a.finished));
+      if (key === 'clasificados' && !st.ringDrawn && stage.isConnected) { st.ringDrawn = true; ui.list.querySelector('.ring')?.remove(); ring(true); }
+    }, T.cards);
+
+    const r = renderer(ui.reading, ui.more, {
+      onMore: () => { ui.moreBtn.hidden = false; },
+      onParagraph: (t) => announce(t.replace(/^#(\d+) · /, 'Propiedad $1: ')),
+    });
+    let first = true;
+    const push = (d) => { if (first) { first = false; step(null); } r.push(d); keepBottom(); };
+    pacer = reduced() ? { add: push, finish: (cb) => cb(), cancel() {} } : drainPacer(push);
+    // Simulated network: bursts of 2 deltas, 20–60 chars each.
+    const rand = rng(11);
+    const chunks = [];
+    for (let i = 0; i < REPLY.length;) { const n = 20 + Math.floor(rand() * 40); chunks.push(REPLY.slice(i, i + n)); i += n; }
+    let ci = 0;
+    const burst = () => {
+      if (!st.streaming) return;
+      pacer.add(chunks[ci++]);
+      if (ci < chunks.length) pacer.add(chunks[ci++]);
+      if (ci < chunks.length) later(burst, T.burst + rand() * 40);
+      else pacer.finish(() => { r.end(); complete(); });
+    };
+    later(burst, T.firstToken);
+
+    // Completion: same node, attribute flip only.
+    function complete(stopped) {
+      if (!st.streaming) return;
+      st.streaming = false;
+      ui.msg.dataset.state = 'complete';
+      ui.msg.removeAttribute('aria-busy');
+      if (stopped) { step(null); ui.msg.insertAdjacentHTML('beforeend', '<p class="muted-note">Frenaste la respuesta</p>'); }
+      if (!st.refine) setSend(false);
+      announce(stopped ? 'Respuesta detenida.' : 'Respuesta completa.');
+    }
+    function stopStream() { if (!st.streaming) return false; pacer.cancel(); r.end(); complete(true); return true; }
+
+    ui.moreBtn.addEventListener('click', () => {
+      const open = ui.more.hidden;
+      ui.more.hidden = !open;
+      ui.moreBtn.setAttribute('aria-expanded', String(open));
+      ui.moreBtn.textContent = open ? 'Mostrar menos' : 'Leer completo';
+    });
+
+    // #N: hover/focus highlights the card, click scrolls to it.
+    const cardFor = (btn) => btn && ui.list.querySelector(`.card[data-key="${CSS.escape(btn.dataset.ref)}"]`);
+    const hl = (btn, on) => { const c = cardFor(btn); if (c) c.classList.toggle('is-hl', on); };
+    stage.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && canHover()) hl(e.target.closest('.ref'), true); });
+    stage.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse') hl(e.target.closest('.ref'), false); });
+    stage.addEventListener('focusin', (e) => hl(e.target.closest('.ref'), true));
+    stage.addEventListener('focusout', (e) => hl(e.target.closest('.ref'), false));
+
+    // Bot messages after the first reply
+    function say(html, cls = 'msg-bot') {
+      const m = document.createElement(cls === 'msg-user' ? 'p' : 'div');
+      m.className = cls;
+      m.innerHTML = html;
+      ui.convo.append(m);
+      m.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
+      follow = true; keepBottom();
+      return m;
+    }
+
+    // Criterios editables: every change re-runs a short search.
+    function research(keys, reply, enter = []) {
+      stopStream();
+      cancelRefine(true);
+      const prev = { keys: st.keys, results: st.results };
+      st.keys = keys;
+      renderChips(enter);
+      st.refine = { prev, timer: 0 };
+      ui.list.setAttribute('aria-busy', 'true');
+      ui.count.textContent = 'Actualizando…';
+      ui.count.dataset.busy = '';
+      setSend(true);
+      announce('Actualizando la lista');
+      if (innerWidth <= 900) ui.results.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+      st.refine.timer = setTimeout(() => {
+        st.refine = null;
+        st.results = search(keys);
+        delete ui.count.dataset.busy;
+        ui.list.setAttribute('aria-busy', 'false');
+        renderList('refine');
+        setSend(false);
+        say(reply(prev.results, st.results));
+        announce(countText(st.results.length));
+      }, 1200);
+    }
+    function cancelRefine(silent) {
+      if (!st.refine) return false;
+      clearTimeout(st.refine.timer);
+      st.keys = st.refine.prev.keys;
+      st.refine = null;
+      renderChips();
+      delete ui.count.dataset.busy;
+      ui.count.textContent = countText(st.results.length);
+      ui.list.setAttribute('aria-busy', 'false');
+      setSend(false);
+      if (!silent) say('<p>Frené. Tu lista sigue como estaba.</p>');
+      return true;
+    }
+    function diffNote(oldL, newL, keys) {
+      const ok = new Set(oldL.map((l) => l.key));
+      const nk = new Set(newL.map((l) => l.key));
+      const nuevas = newL.filter((l) => !ok.has(l.key)).length;
+      const salen = oldL.filter((l) => !nk.has(l.key)).length;
+      const parts = [];
+      if (nuevas) parts.push(plural(nuevas, 'nueva', 'nuevas'));
+      if (salen) parts.push(`${salen} ${salen === 1 ? 'salió' : 'salieron'}`);
+      let s = `Quedan ${newL.length}${parts.length ? ` (${parts.join(', ')})` : ''}.`;
+      if (oldL[0] && newL[0] && oldL[0].key !== newL[0].key) {
+        s += nk.has(oldL[0].key) ? ` El #1 ahora es ${newL[0].street}.` : ` El #1 ahora es ${newL[0].street}: ${oldL[0].street} salió porque ${whyOut(oldL[0], keys)}.`;
+      }
+      return s;
+    }
+
+    stage.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t.closest('[data-noop]')) { e.preventDefault(); return; }
+      if (t.closest('[data-restart]')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' })); return; }
+      const ref = t.closest('.ref');
+      if (ref) {
+        const c = cardFor(ref);
+        if (!c) { ref.setAttribute('aria-disabled', 'true'); return; }
+        c.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+        c.classList.add('is-flash');
+        later(() => c.classList.remove('is-flash'), 1200);
+        return;
+      }
+      const rmBtn = t.closest('[data-remove]');
+      if (rmBtn) {
+        const k = rmBtn.dataset.remove;
+        const chip = rmBtn.closest('.chip');
+        const keys = st.keys.filter((x) => x !== k);
+        const go = () => {
+          research(keys, (o, n) => `<p>Saqué ${CRIT[k].short}.${CRIT[k].pref ? ' Ahora ordeno por precio.' : ''} ${diffNote(o, n, keys)} <button class="link" type="button" data-restore="${k}">Deshacer</button></p>`);
+          (ui.crit.querySelector('.chip-x') || ui.ta).focus();
+        };
+        chip.animate(reduced() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.92)' }], { duration: 150, easing: EASE, fill: 'forwards' }).finished.then(go);
+        return;
+      }
+      const rs = t.closest('[data-restore]');
+      if (rs) {
+        const k = rs.dataset.restore;
+        rs.remove();
+        if (st.keys.includes(k)) return;
+        const keys = [...st.keys.filter((x) => !CRIT[k].group || CRIT[x].group !== CRIT[k].group), k];
+        research(keys, (o, n) => `<p>Volví a sumar ${CRIT[k].short}. ${diffNote(o, n, keys)}</p>`, [k]);
+        return;
+      }
+      if (t.closest('[data-inquire]')) openInquiry(t.closest('[data-inquire]'));
+    });
+
+    // Composer
+    function submit() {
+      if (stopStream()) return;
+      if (cancelRefine(false)) return;
+      const text = ui.ta.value.trim();
+      if (!text) { ui.ta.focus(); return; }
+      say(esc(text), 'msg-user');
+      ui.ta.value = '';
+      autosize();
+      const parsed = parse(text);
+      const added = parsed.filter((k) => !st.keys.includes(k));
+      if (!added.length) {
+        say(parsed.length ? '<p>Eso ya está en tu búsqueda.</p>' : '<p>No lo pude convertir en un criterio. Probá con algo concreto, como con balcón.</p>');
+        return;
+      }
+      const merged = [];
+      let keys = [...st.keys];
+      added.forEach((k) => {
+        const g = CRIT[k].group;
+        const clash = g && keys.find((x) => CRIT[x].group === g);
+        if (clash) { merged.push([clash, k]); keys = keys.filter((x) => x !== clash); }
+        keys.push(k);
+      });
+      const fresh = added.filter((k) => !merged.some(([, n]) => n === k));
+      research(keys, (o, n) => {
+        const bits = [];
+        if (fresh.length) bits.push(`Sumé ${joinEs(fresh.map((k) => CRIT[k].short))}.`);
+        merged.forEach(([a, b]) => bits.push(`Cambié ${CRIT[a].short} por ${CRIT[b].short}.`));
+        return `<p>${bits.join(' ')} ${diffNote(o, n, keys)}</p>`;
+      }, added);
+    }
+    const autosize = () => { ui.ta.style.height = 'auto'; ui.ta.style.height = Math.min(ui.ta.scrollHeight, 120) + 'px'; };
+    ui.form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+    ui.ta.addEventListener('input', autosize);
+    ui.ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+
+    // Popovers: positioned from their invoker, origin-aware.
+    let invoker = null;
+    stage.addEventListener('pointerdown', (e) => { const b = e.target.closest('[popovertarget]'); if (b) invoker = b; }, true);
+    stage.addEventListener('keydown', (e) => { const b = e.target.closest?.('[popovertarget]'); if (b) invoker = b; }, true);
+    stage.querySelectorAll('.pop').forEach((p) => p.addEventListener('beforetoggle', (e) => {
+      if (e.newState !== 'open') return;
+      const b = invoker && invoker.getAttribute('popovertarget') === p.id ? invoker : stage.querySelector(`[popovertarget="${p.id}"]`);
+      if (!b) return;
+      const r0 = b.getBoundingClientRect();
+      const w = Math.min(p.id === 'pop-sit' ? 314 : 260, innerWidth - 32);
+      const left = Math.max(16, Math.min(r0.left - 8, innerWidth - w - 16));
+      const h = p.id === 'pop-sit' ? 300 : 72;
+      const above = r0.bottom + 8 + h > innerHeight - 16 && r0.top - 8 - h > 16;
+      p.style.left = left + 'px';
+      p.style.top = above ? 'auto' : r0.bottom + 8 + 'px';
+      p.style.bottom = above ? innerHeight - r0.top + 8 + 'px' : 'auto';
+      p.style.setProperty('--origin', `${Math.round(r0.left + r0.width / 2 - left)}px ${above ? 'bottom' : 'top'}`);
+    }));
+
+    // Inquiry: Sheet lateral, native modal.
+    const dlg = ui.dlg;
+    const inq = dlg.querySelector('[data-inq]');
+    const body = dlg.querySelector('[data-inq-body]');
+    const foot = dlg.querySelector('[data-inq-foot]');
+    const submitBtn = dlg.querySelector('[data-submit]');
+    const bodyHTML = body.innerHTML;
+    let opener = null;
+    const ERR = {
+      name: 'Escribí tu nombre',
+      contact: 'Dejá un email o un WhatsApp: con uno alcanza',
+      email: 'Revisá el email: falta algo como nombre@mail.com',
+      wa: 'Empezá con + y el código de país, como +54 9 11 5555 5555',
+    };
+    const validate = () => {
+      const v = (n) => (inq.elements[n]?.value || '').trim();
+      const e = {};
+      if (!v('name')) e.name = ERR.name;
+      if (!v('email') && !v('wa')) e.contact = ERR.contact;
+      if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) e.email = ERR.email;
+      if (v('wa') && !/^\+\d[\d\s-]{8,}$/.test(v('wa'))) e.wa = ERR.wa;
+      return e;
+    };
+    const showErrors = (e, focus) => {
+      inq.querySelectorAll('[data-err]').forEach((el) => { el.textContent = e[el.dataset.err] || ''; });
+      const bad = { name: !!e.name, email: !!(e.email || e.contact), wa: !!(e.wa || e.contact) };
+      Object.entries(bad).forEach(([n, b]) => inq.elements[n]?.setAttribute('aria-invalid', String(b)));
+      if (focus) { const f = ['name', 'email', 'wa'].find((n) => bad[n]); if (f) inq.elements[f].focus(); }
+      return !Object.keys(e).length;
+    };
+    function fillShared() {
+      body.querySelector('[data-shared]').innerHTML = sharedRows(st.sit).map((s) => `<li><span>${s.req}</span><span class="muted">${s.dec ? `Declaraste: ${s.dec}` : 'No lo declaraste'}</span><span class="verdict" data-v="${s.v[0]}">${s.v[1]}</span></li>`).join('');
+    }
+    function openInquiry(btn) {
+      opener = btn;
+      body.innerHTML = bodyHTML;
+      foot.hidden = false;
+      submitBtn.disabled = false;
+      submitBtn.removeAttribute('data-loading');
+      submitBtn.textContent = 'Enviar consulta';
+      delete inq.dataset.tried;
+      fillShared();
+      dlg.showModal();
+      body.scrollTop = 0;
+      if (canHover()) inq.elements.name.focus();
+      btn.closest('.card')?.classList.add('is-hl');
+    }
+    inq.addEventListener('input', () => { if (inq.dataset.tried) showErrors(validate(), false); });
+    inq.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (submitBtn.disabled) return;
+      inq.dataset.tried = '1';
+      if (!showErrors(validate(), true)) return;
+      const email = inq.elements.email.value.trim();
+      const to = email || `WhatsApp ${inq.elements.wa.value.trim()}`;
+      submitBtn.disabled = true;
+      submitBtn.setAttribute('data-loading', '');
+      submitBtn.textContent = 'Enviando…';
+      await wait(800);
+      if (!dlg.open) return;
+      foot.hidden = true;
+      body.innerHTML = `<div class="success" role="status" tabindex="-1">
+        <svg class="sent-check" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="14" r="12.25"/><path d="M8.5 14.5l3.75 3.75 7.25-8.5"/></svg>
+        <h3>Consulta enviada a ${H.inquiry.agency}</h3>
+        <p>Te responde a ${esc(to)}</p>
+        <button class="btn btn-secondary btn-lg" type="button" data-close>Seguir viendo</button>
+      </div>`;
+      const ok = body.firstElementChild;
+      ok.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE });
+      ok.focus();
+      st.inquired = true;
+      const c = ui.list.querySelector('.card[data-key="Gorriti 4800"]');
+      if (c) c.querySelector('.acts').innerHTML = `<span class="done-mark">${ICON.tick}Consultada hoy</span><a class="link" href="#" data-noop>Ver aviso</a>`;
+    });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+    dlg.addEventListener('close', () => {
+      ui.list.querySelectorAll('.card.is-hl').forEach((c) => c.classList.remove('is-hl'));
+      const target = opener?.isConnected ? opener : ui.list.querySelector('.card[data-key="Gorriti 4800"] .acts a, .card[data-key="Gorriti 4800"] .acts button');
+      target?.focus();
+    });
+
+    return () => {
+      timers.forEach(clearTimeout);
+      pacer?.cancel();
+      if (st.refine) clearTimeout(st.refine.timer);
+      if (dlg.open) dlg.close();
+      stage.querySelectorAll('.pop:popover-open').forEach((p) => p.hidePopover());
+    };
+  }
+
+  const variant = (name, key, axis) => ({
+    name, axis,
+    render: () => shell(key),
+    setup: (stage) => {
+      document.documentElement.dataset.direction = key;
+      return workspace(stage, key);
+    },
+  });
+
+  Proto.start({
+    title: 'Espacio de trabajo',
+    replay: true,
+    position: 'bottom',
+    variants: [
+      variant('Silencio', 'base', 'Restricción pura: tarjeta en caja, foto a la izquierda'),
+      variant('Clasificados', 'clasificados', 'Editorial: filas sobre filetes, lápiz en la cita del #1'),
+      variant('Carpeta', 'carpeta', 'El legajo: hojas limpias, solapa en tu situación'),
+      variant('Ventana', 'ventana', 'Foto primero: 16:10, el cuadrado naranja donde podés alquilar'),
+    ],
+  });
+})();
+</script>
+</body>
+</html>

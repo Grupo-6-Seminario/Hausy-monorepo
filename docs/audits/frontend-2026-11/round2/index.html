@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es" data-direction="base">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hausy sin slop</title>
+<link rel="stylesheet" href="shared/directions.css">
+<script src="../shared/data.js"></script>
+<style>
+  .doc { max-width: 1040px; margin: 0 auto; padding: var(--space-12) var(--space-4) var(--space-20); }
+  .doc > header { margin-bottom: var(--space-12); }
+  .doc h1 { font: var(--text-display); letter-spacing: -0.02em; margin: var(--space-3) 0 var(--space-4); }
+  .doc h2 { font: var(--text-page); margin: var(--space-16) 0 var(--space-3); scroll-margin-top: var(--space-6); }
+  .doc h3 { font: var(--text-title); margin: var(--space-8) 0 var(--space-2); }
+  .lede { font: 400 1.125rem/1.75rem var(--font-sans); color: var(--text-secondary); max-width: 62ch; }
+  .doc p, .doc li { max-width: 72ch; color: var(--text-secondary); }
+  .doc p + p { margin-top: var(--space-3); }
+  .doc strong { color: var(--text); font-weight: 500; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-6); }
+  .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-top: var(--space-5); }
+  .proto { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); color: inherit; text-decoration: none; transition: border-color var(--dur-press) ease, transform var(--dur-press) var(--ease); }
+  .proto:active { transform: scale(0.98); }
+  @media (hover: hover) and (pointer: fine) { .proto:hover { border-color: var(--line-strong); } }
+  .proto h3 { margin: 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); margin-top: var(--space-6); }
+  .stat { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+  .stat b { display: block; font: 400 1.75rem/2.25rem var(--font-serif); color: var(--text); }
+  .stat span { font: var(--text-caption); color: var(--text-muted); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font: var(--text-ui); margin-top: var(--space-4); }
+  th, td { text-align: left; vertical-align: top; padding: var(--space-3); border-bottom: 1px solid var(--line); }
+  th { font: 500 0.8125rem/1.25rem var(--font-sans); color: var(--text-muted); }
+  td { color: var(--text-secondary); }
+  td:first-child { color: var(--text); }
+  code { font: 0.8125rem/1.25rem var(--font-mono); background: var(--surface-raised); padding: 1px var(--space-1); border-radius: 4px; overflow-wrap: anywhere; }
+  .callout { margin-top: var(--space-4); padding: var(--space-4) var(--space-5); border-radius: var(--radius-card); background: var(--surface-raised); }
+  .callout p { color: var(--text); }
+  a { color: var(--text); text-underline-offset: 3px; }
+  a:hover { color: var(--accent-text); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <header>
+    <a class="logo" href="../index.html" aria-label="Volver al informe de la ronda 1">hausy</a>
+    <h1>Hausy sin slop</h1>
+    <p class="lede">Ronda 2. Primero, una auditoría de los patrones que delatan una interfaz generada por IA. Después, cuatro direcciones visuales en tres pantallas que ya incorporan lo que elegiste en la ronda 1. Elegí una dirección y con eso definimos el sistema para todo el producto.</p>
+    <div class="stats">
+      <div class="stat"><b>1 verde, 7 trabajos</b><span>acción, selección, calificás, publicado, destacada, situación, decoración</span></div>
+      <div class="stat"><b>108 → 2</b><span>etiquetas con relleno en resultados</span></div>
+      <div class="stat"><b>228 → 109</b><span>palabras en el primer viewport de resultados</span></div>
+      <div class="stat"><b>23 → 0</b><span>labels en mayúsculas con tracking</span></div>
+      <div class="stat"><b>29 → 0</b><span>capas de glow</span></div>
+    </div>
+    <nav class="toc" aria-label="Secciones">
+      <a class="btn btn-secondary" href="#prototipos">Prototipos</a>
+      <a class="btn btn-secondary" href="#direcciones">Direcciones</a>
+      <a class="btn btn-secondary" href="#auditoria">Auditoría</a>
+      <a class="btn btn-secondary" href="#respuestas">Situación y fotos</a>
+      <a class="btn btn-secondary" href="#siguiente">Qué sigue</a>
+    </nav>
+  </header>
+
+  <section>
+    <h2 id="prototipos">Prototipos</h2>
+    <p>Cada página tiene las mismas cuatro direcciones, en el mismo orden: Silencio, Clasificados, Carpeta y Ventana. Para cambiar de dirección usá las teclas <code>1</code>–<code>4</code> o el selector. <code>R</code> repite la secuencia y <code>?theme=light</code> fuerza el tema claro. Las fotos son espacios neutros con el texto «Foto del aviso», porque hoy el backend no guarda imágenes.</p>
+    <div class="grid">
+      <a class="proto" href="prototypes/landing.html"><span class="meta">Desktop y mobile</span><h3>Landing</h3><p>Hero con el composer, entrevista breve (panel en desktop, hoja en mobile, guardada en el dispositivo), «Así funciona», el momento de cada dirección y la transición Split.</p></a>
+      <a class="proto" href="prototypes/workspace.html"><span class="meta">Desktop</span><h3>Resultados</h3><p>Pasos verificables, respuesta con #N enlazados, criterios editables, la tarjeta actual optimizada con foto y la consulta en sheet lateral.</p></a>
+      <a class="proto" href="prototypes/mobile.html"><span class="meta">Mobile</span><h3>Resultados en el celular</h3><p>Entrevista en hoja inferior, hoja de conversación con puntos de enganche y arrastre, y consulta con próximos pasos.</p></a>
+    </div>
+
+    <h3>Cuándo conviene cada dirección</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Dirección</th><th>Gana cuando</th><th>Costo</th><th>Medido en resultados</th></tr></thead>
+      <tbody>
+        <tr><td>Silencio</td><td>Herramienta de uso diario: la evidencia habla sola y la velocidad de lectura manda</td><td>La menos memorable; podría ser cualquier buen sitio de avisos</td><td>109 palabras · 2 rellenos</td></tr>
+        <tr><td>Clasificados</td><td>Identidad porteña y exacta, con la prueba como protagonista; la que más avisos entra por pantalla</td><td>Serif, sans y mono en una misma fila cansan en listas largas; el CTA queda como link</td><td>109 palabras · 2 rellenos</td></tr>
+        <tr><td>Carpeta</td><td>El mensaje central es la confianza y la privacidad; la consulta importa</td><td>El manila pesa en oscuro; fuera de la situación y la consulta la metáfora casi no aparece</td><td>102 palabras · 3 rellenos</td></tr>
+        <tr><td>Ventana</td><td>Cuando haya fotos reales; primera impresión cálida y residencial</td><td>Sin fotos queda como la más floja; el scroll es más largo y entran 2 tarjetas por viewport</td><td>77 palabras · 2 rellenos</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="direcciones">Las cuatro direcciones</h2>
+    <p>Comparten un mismo sistema reducido (<code>shared/directions.css</code>): rampa neutra cálida, tres roles de texto, tinta como color de acción y naranja como único acento. El verde queda solo para «calificás». Escala tipográfica de 8 pasos con pesos 400 y 500, grilla de 4 px, 4 radios, una curva y tres duraciones. Lo que cambia entre direcciones es el mundo, el momento y la firma.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Dirección</th><th>Carácter</th><th>Mundo</th><th>Momento</th><th>Firma</th></tr></thead>
+      <tbody>
+        <tr><td>Silencio</td><td>Contenido, legible, directo</td><td>La hoja en blanco</td><td>La cita del aviso compuesta en grande</td><td>Ninguna además del logo</td></tr>
+        <tr><td>Clasificados</td><td>Exacto, sobrio, porteño</td><td>Los clasificados del domingo: papel y tinta</td><td>Columna de avisos tachados, 3 en pie</td><td>Un círculo a lápiz alrededor de la frase citada de la #1</td></tr>
+        <tr><td>Carpeta</td><td>Ordenado, reservado, tranquilizador</td><td>La carpeta manila con garantía, recibos y DNI</td><td>Tu situación como carpeta que se llena</td><td>La pestaña de carpeta, solo en la situación y en lo que recibe la inmobiliaria</td></tr>
+        <tr><td>Ventana</td><td>Cálido, residencial, calmo</td><td>Fachadas porteñas con luz de tarde</td><td>Fachada con 3 ventanas encendidas en el hero</td><td>El cuadrado naranja del logo significa «acá podés alquilar»</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="auditoria">Auditoría de patrones AI</h2>
+    <p>Usé la skill <a href="https://github.com/heydamir/unslop">unslop de heydamir</a> en sus 9 pasadas, más apple-design y la skill de Emil, con tres miradas: lo visual en vivo, el sistema en código y el copy con la densidad de información.</p>
+
+    <h3>Veredicto por pantalla</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Pantalla</th><th>Slop</th><th>Por qué</th></tr></thead>
+      <tbody>
+        <tr><td>Resultados, desktop y mobile</td><td>Alto</td><td>108 etiquetas con relleno, 46 pills, 23 labels en mayúsculas y 5 sistemas de color por tarjeta, con 4 a 6 bandas cada una</td></tr>
+        <tr><td>Landing</td><td>Bajo</td><td>La marca y la serif son decisiones reales. Abajo del pliegue: filas de cards iguales, eyebrows, glow y una palabra resaltada en el título</td></tr>
+        <tr><td>Consulta, <code>/ingresar</code>, <code>/inmobiliaria</code></td><td>Bajo</td><td>Títulos en sans 600 con tracking negativo, otra voz que no es la de la landing; eyebrows en mono; íconos en teal</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>El sistema en código</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Medida</th><th>Hoy</th><th>Propuesta</th></tr></thead>
+      <tbody>
+        <tr><td>Tamaños de fuente</td><td>46</td><td>8</td></tr>
+        <tr><td>Radios</td><td>27</td><td>4 (+ cápsula para lo presionable)</td></tr>
+        <tr><td>Pesos</td><td>6 (400 a 700)</td><td>2</td></tr>
+        <tr><td>Tratamientos de superficie con color</td><td>22</td><td>6</td></tr>
+        <tr><td>Estilos de botón</td><td>19 selectores + shadcn, con 7 alturas</td><td>3 variantes, 2 alturas</td></tr>
+        <tr><td>Estilos de chip, tag y badge</td><td>16</td><td>3 (choice, tag, verdict)</td></tr>
+        <tr><td>Contenedores tipo card</td><td>17</td><td>3 (card, panel, field)</td></tr>
+        <tr><td>Duraciones / curvas</td><td>35 / 11</td><td>3 / 1</td></tr>
+        <tr><td>Espaciados fuera de la grilla de 4 px</td><td>143 de 380</td><td>0</td></tr>
+        <tr><td>Paleta oscura</td><td>Escrita dos veces (96 declaraciones), y el test exige el duplicado</td><td>Una vez con <code>light-dark()</code></td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Colores que engloban estados</h3>
+    <p>El problema central: <code>--primary</code> y <code>--signal-evidence</code> tienen el mismo valor. Así, un mismo verde significa acción, selección, «calificás», dato publicado, destacada, situación declarada y decoración. Lo mismo pasa con tres naranjas: marca, dato faltante y error.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Estado</th><th>Hoy</th><th>Propuesta</th></tr></thead>
+      <tbody>
+        <tr><td>Calificás</td><td>Relleno verde + ✓ en círculo, en cada tarjeta</td><td>Encabezado de sección con conteo, más un punto verde y la palabra</td></tr>
+        <tr><td>Con condiciones</td><td>Relleno ámbar</td><td>Punto ámbar y la razón en una línea</td></tr>
+        <tr><td>A confirmar</td><td>Ámbar + borde punteado + ?</td><td>Punto hueco y texto apagado</td></tr>
+        <tr><td>Destacada por Hausy</td><td>Teal sólido, lo más fuerte de la tarjeta, + anillo</td><td>Se elimina: la posición y el #N citado alcanzan</td></tr>
+        <tr><td>Publicado / Inferido / Falta</td><td>Tres tags de color en cada coincidencia, más leyenda y frase de ayuda</td><td>«Cita» con su fuente / la palabra «inferida» / «A confirmar: …», todo en texto</td></tr>
+        <tr><td>Barra de situación</td><td>Label teal + pill tintado + botón lleno</td><td>Una línea neutra con «Editar» como link</td></tr>
+        <tr><td>Rank, métricas</td><td>Cajitas mono, una pill por métrica</td><td>Número apagado y una sola línea con «·»</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Demasiado texto</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Superficie</th><th>Hoy</th><th>En los prototipos</th></tr></thead>
+      <tbody>
+        <tr><td>Resultados, primer viewport (1440)</td><td>228 palabras</td><td>77–109</td></tr>
+        <tr><td>Tarjeta</td><td>39–59 palabras en 12–18 bloques</td><td>28–32 palabras en 6–8 bloques</td></tr>
+        <tr><td>Respuesta del agente</td><td>303 palabras</td><td>57 visibles + «Leer completo»</td></tr>
+        <tr><td>Landing, primer viewport</td><td>76 palabras</td><td>~30</td></tr>
+      </tbody>
+    </table></div>
+    <p>Las repeticiones más caras:</p>
+    <ul>
+      <li><strong>El veredicto</strong> se dice 5 veces: título de sección, badge, «Cumplís lo que pide…», «¿Qué significa?» y la respuesta del agente.</li>
+      <li><strong>La procedencia</strong> se dice 4 veces: leyenda, tag por coincidencia, frase de ayuda y el principio de la landing.</li>
+      <li><strong>El conteo</strong> se dice 4 veces y se contradice: «Encontré 34» frente a «10 propiedades».</li>
+      <li><strong>«Contactar» y «Ver publicación»</strong> llevan a la misma URL.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 id="respuestas">Tu situación y las fotos</h2>
+    <h3>¿Popup en mobile?</h3>
+    <p>Mejor una <strong>hoja inferior</strong> que un popup centrado. Queda al alcance del pulgar, se cierra deslizando hacia abajo y deja ver lo que hay detrás, que es como se siente nativo en iOS y Android. En desktop va un panel anclado a la línea «Sumá tu garantía e ingresos». La hoja se abre sola solo la primera vez que alguien busca sin haber declarado su situación.</p>
+    <h3>¿Cómo no preguntar siempre?</h3>
+    <p><strong>Con <code>localStorage</code>, no con cookies.</strong> La situación ya viaja en el body del POST de búsqueda, así que el servidor no la necesita antes. Una cookie la mandaría en cada request, incluidas las de assets, y expondría la banda de ingresos sin motivo. La propuesta, que ya funciona en los prototipos:</p>
+    <ul>
+      <li>Clave <code>hausy.situation.v1</code> con <code>{ data, savedAt, skippedAt, version }</code>, para poder migrar el formato.</li>
+      <li>Los datos vencen a los 90 días. Un «Saltar» se recuerda 30 días: en ese tiempo la hoja no vuelve a abrirse sola.</li>
+      <li>El resumen se ve siempre («Caución · perro · $2M a $3M · Editar»), con «Borrar mis datos». Lo que se ve es lo que se aplica, que es el bug de hoy.</li>
+      <li>Si la persona inicia sesión, se ofrece pasar la situación a su cuenta.</li>
+      <li>Si saltó la entrevista, se pregunta solo el dato que hace falta y en contexto: «Esta acepta caución. ¿Tenés?».</li>
+    </ul>
+    <h3>Fotos</h3>
+    <p class="callout"><strong>Hoy no hay fotos en ningún lado del backend: ni campo, ni tabla, ni ingesta.</strong> Mostrarlas requiere cambiar el esquema y el pipeline de datos para los avisos de portales y agregar subida de fotos para las propiedades gestionadas. Además, antes de mostrar imágenes de Zonaprop hay que revisar los derechos. Por eso los prototipos usan espacios neutros y nunca fotos de stock: una foto inventada al lado de una dirección real se lee como evidencia.</p>
+  </section>
+
+  <section>
+    <h2 id="siguiente">Qué sigue</h2>
+    <ol>
+      <li><strong>Elegir dirección.</strong> Puede ser una combinación, por ejemplo la estructura de Silencio con la firma de Ventana cuando haya fotos.</li>
+      <li><strong>Brief de implementación para tu aprobación,</strong> como pide el workflow del repo. Incluye tokens nuevos (también <code>design-tokens.test.ts</code>), primitivas, tarjeta, workspace, hoja mobile, entrevista con persistencia y consulta.</li>
+      <li><strong>Trabajo de backend aparte:</strong> ingesta de fotos, una respuesta del agente más corta y sin contradicciones de conteo (prompt), y mandar por aviso las interpretaciones que hoy solo viven en la respuesta («interno», «temporal»).</li>
+      <li><strong>Bug para revisar:</strong> en una corrida, la situación declarada en la landing no llegó a los resultados («Sin garantía declarada»). Puede venir de los cambios sin commitear.</li>
+    </ol>
+  </section>
+</div>
+</body>
+</html>

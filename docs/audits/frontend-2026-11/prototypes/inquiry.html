@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diálogo de consulta · Hausy</title>
+<script src="../shared/data.js"></script>
+<link rel="stylesheet" href="../shared/hausy.css">
+<link rel="stylesheet" href="../shared/picker.css">
+<style>
+html { scrollbar-gutter: stable; }
+html:has(dialog[open]) { overflow: hidden; }
+[hidden] { display: none !important; }
+.icon-btn { width: 40px; padding: 0; flex: none; }
+.icon-btn svg { width: 18px; height: 18px; }
+@media (pointer: coarse) { .icon-btn { width: 44px; } }
+
+/* Results page behind the dialog */
+.page { max-width: 960px; margin: 0 auto; padding: 32px 16px 128px; transition: transform 200ms var(--ease-out); }
+@media (min-width: 640px) { .page { padding: 48px 24px 140px; } }
+.page h1 { font-size: clamp(30px, 6vw, 44px); }
+.group-title { display: flex; align-items: baseline; gap: 10px; font-size: 26px; margin: 36px 0 14px; }
+.group-title .count { font: 500 13px/1 var(--font-mono); color: var(--muted-foreground); }
+.lc { padding: 18px 20px; transition: box-shadow 200ms ease-out; }
+.lc + .lc { margin-top: 12px; }
+.lc[data-active] { box-shadow: 0 0 0 2px var(--primary); }
+.lc-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+.lc-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; margin-top: 10px; }
+.addr { font: 400 22px/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.sub { color: var(--muted-foreground); font-size: 14px; margin-top: 2px; }
+.lc-price { text-align: right; }
+.amount { font-size: 20px; white-space: nowrap; }
+.per, .exp { color: var(--muted-foreground); font-size: 13px; }
+.exp { display: block; }
+.lc-req { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; }
+.lc-req .eyebrow { margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+.lc-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.source { color: var(--muted-foreground); font-size: 13px; }
+.lc-done { animation: fade-in 220ms ease-out both; }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* Dialog base: enter 220ms from translateY(8px) scale(.98), exit 150ms, backdrop fades. */
+dialog.dlg { padding: 0; border: 1px solid var(--border); border-radius: 22px; background: var(--card); color: var(--foreground); width: min(600px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); box-shadow: 0 24px 64px var(--shadow-color); overflow: hidden;
+  opacity: 0; transform: translateY(8px) scale(0.98);
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), overlay 150ms allow-discrete, display 150ms allow-discrete; }
+dialog.dlg[open] { opacity: 1; transform: none; transition-duration: 220ms; }
+@starting-style { dialog.dlg[open] { opacity: 0; transform: translateY(8px) scale(0.98); } }
+dialog.dlg::backdrop { background: rgb(10 14 16 / 55%); opacity: 0; transition: opacity 150ms ease-out, overlay 150ms allow-discrete, display 150ms allow-discrete; }
+dialog.dlg[open]::backdrop { opacity: 1; transition-duration: 220ms; }
+@starting-style { dialog.dlg[open]::backdrop { opacity: 0; } }
+.dlg-inner { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 22px 24px 16px; border-bottom: 1px solid var(--border); }
+.dlg-head h2 { font-size: 30px; margin-top: 6px; overflow-wrap: anywhere; }
+.dlg-head .eyebrow { color: var(--primary); }
+.dlg-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; display: grid; grid-auto-rows: max-content; gap: 18px; align-content: start; }
+.dlg-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 14px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.dlg-foot .grow { margin-right: auto; }
+@media (max-width: 520px) {
+  .dlg-head { padding: 18px 18px 14px; } .dlg-head h2 { font-size: 26px; }
+  .dlg-body { padding: 18px; } .dlg-foot { padding-left: 18px; padding-right: 18px; }
+  .dlg-foot .btn-primary { flex: 1; }
+}
+
+/* Form */
+.f { display: grid; gap: 6px; min-width: 0; }
+.f label, .f legend { font-weight: 600; font-size: 15px; }
+.f input, .f textarea, .inline-in, .inline-ta { font-size: 16px; }
+.f input, .f textarea { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--background); line-height: 1.4; }
+.f textarea { resize: vertical; min-height: 88px; }
+.f input[aria-invalid='true'], .inline-in[aria-invalid='true'] { border-color: var(--destructive); }
+fieldset.f { border: 0; margin: 0; padding: 0; }
+fieldset.f legend { padding: 0; margin-bottom: 2px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 520px) { .two { grid-template-columns: 1fr; } }
+.two > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.two label { font-weight: 500; }
+.hint { font-size: 14px; color: var(--muted-foreground); }
+.err { font-size: 14px; color: var(--destructive); }
+.err:empty { display: none; }
+.req-tag { font: 500 12px/1 var(--font-mono); color: var(--muted-foreground); font-weight: 400; margin-left: 4px; }
+.shared { padding: 16px; border-radius: 14px; background: var(--muted); display: grid; gap: 10px; }
+.shared h3 { font: 600 15px/1.3 var(--font-sans); }
+.shared ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.shared li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.shared li > div { min-width: 0; }
+.shared li .badge { flex: 0 1 auto; max-width: 48%; height: auto; min-height: 26px; padding-top: 4px; padding-bottom: 4px; text-align: center; line-height: 1.25; }
+.small { font-size: 13px; }
+.btn[data-loading]::before { content: ''; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 700ms linear infinite; }
+.btn:disabled { cursor: progress; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.done { display: grid; gap: 8px; padding: 16px; border-radius: 14px; background: var(--signal-evidence-surface); color: var(--signal-evidence); }
+.done p { color: var(--foreground); }
+.done strong { font-weight: 600; color: var(--signal-evidence); }
+
+/* 1 · Vista previa como mensaje */
+.v1 { width: min(640px, calc(100vw - 32px)); }
+.preview-label { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: 14px; color: var(--muted-foreground); }
+.msgcard { border: 1px solid var(--border); border-radius: 18px 18px 18px 6px; background: var(--background); }
+.msgmeta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--border); font: 500 12px/1.3 var(--font-mono); color: var(--muted-foreground); }
+.msgtext { padding: 16px; font: 400 18px/1.75 var(--font-serif); }
+.msgtext p + p { margin-top: 10px; }
+.inline-in { font-family: var(--font-sans); min-width: 9ch; max-width: 100%; field-sizing: content; padding: 2px 6px; margin: 0 1px; border: 0; border-bottom: 1.5px dashed var(--input); border-radius: 6px 6px 0 0; background: var(--muted); color: var(--foreground); line-height: 1.4; }
+.inline-in:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.inline-in[readonly] { background: transparent; border-bottom-color: transparent; }
+.inline-ta { display: block; width: 100%; min-height: 3.2em; field-sizing: content; resize: none; padding: 6px 8px; border: 1.5px dashed var(--input); border-radius: 8px; background: transparent; font-family: var(--font-sans); line-height: 1.5; }
+.inline-ta[readonly] { border-color: transparent; padding-left: 0; }
+.inline-ta:placeholder-shown[readonly] { display: none; }
+.attach { margin: 0 16px 16px; padding: 12px 14px; border-radius: 12px; background: var(--muted); font-size: 14px; display: grid; gap: 6px; }
+.attach .eyebrow { font-size: 11px; }
+.attach li { display: flex; justify-content: space-between; gap: 10px; }
+.attach ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.attach .v { flex: 0 1 auto; max-width: 45%; text-align: right; font-weight: 500; }
+.attach .v[data-signal='evidence'] { color: var(--signal-evidence); }
+.attach .v[data-signal='conditional'] { color: var(--signal-conditional); }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick .chip { cursor: pointer; background: transparent; transition: transform 140ms var(--ease-out), border-color 150ms ease; }
+.quick .chip:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .quick .chip:hover { border-color: var(--input); } }
+@media (pointer: coarse) { .quick .chip { min-height: 44px; } }
+.sent-stamp { color: var(--signal-evidence); }
+.errs { margin: 0; padding: 10px 14px 10px 30px; border-radius: 12px; background: var(--signal-missing-surface); color: var(--destructive); font-size: 14px; }
+.errs:empty { display: none; }
+
+/* 2 · Dos pasos */
+.steps { display: flex; gap: 6px; margin-top: 12px; }
+.steps span { height: 4px; flex: 1; border-radius: 4px; background: var(--border); transition: background-color 200ms ease; }
+.steps span[data-on] { background: var(--primary); }
+.step-enter { animation: step-in 200ms var(--ease-out) both; }
+.step-enter[data-dir='back'] { animation-name: step-in-back; }
+@keyframes step-in { from { opacity: 0; transform: translateX(12px); } }
+@keyframes step-in-back { from { opacity: 0; transform: translateX(-12px); } }
+.consent { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--border); border-radius: 14px; cursor: pointer; }
+.consent input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--primary); flex: none; }
+.consent[data-invalid] { border-color: var(--destructive); }
+.step-h:focus { outline: none; }
+
+/* 3 · Sheet lateral */
+dialog.sheet { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(440px, 100vw); height: 100dvh; max-height: none; border-radius: 0; border: 0; border-left: 1px solid var(--border); box-shadow: -16px 0 48px var(--shadow-color);
+  opacity: 1; transform: translateX(100%);
+  transition: transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete; }
+dialog.sheet[open] { transform: none; transition: transform 360ms var(--ease-drawer), overlay 360ms allow-discrete, display 360ms allow-discrete; }
+@starting-style { dialog.sheet[open] { transform: translateX(100%); } }
+dialog.sheet::backdrop { background: rgb(10 14 16 / 28%); }
+dialog.sheet .dlg-inner { height: 100%; max-height: none; }
+.recap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; border-radius: 14px; background: var(--muted); font-size: 14px; }
+.recap .addr { font-size: 18px; }
+.recap .c { grid-column: 1 / -1; color: var(--signal-conditional); font-size: 13px; }
+details.more { border: 1px solid var(--border); border-radius: 14px; }
+details.more summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 15px; list-style: none; display: flex; justify-content: space-between; gap: 8px; align-items: center; min-height: 44px; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary::after { content: '+'; font: 400 20px/1 var(--font-sans); color: var(--muted-foreground); }
+details.more[open] summary::after { content: '−'; }
+details.more .shared { margin: 0 8px 8px; }
+@media (max-width: 720px) {
+  dialog.sheet { inset: auto 0 0 0; width: 100%; height: auto; max-height: 88dvh; border-left: 0; border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; transform: translateY(100%); box-shadow: 0 -16px 48px var(--shadow-color); }
+  @starting-style { dialog.sheet[open] { transform: translateY(100%); } }
+  dialog.sheet .dlg-inner { max-height: 88dvh; }
+  .grab { display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: var(--border); }
+}
+.grab { display: none; }
+
+/* 4 · Confirmación con próximos pasos */
+.success { display: grid; gap: 16px; justify-items: start; }
+.success:focus { outline: none; }
+.check { width: 56px; height: 56px; color: var(--signal-evidence); }
+.check circle, .check path { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.check circle { stroke-dasharray: 151; stroke-dashoffset: 151; animation: draw 420ms var(--ease-out) forwards; opacity: 0.35; }
+.check path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw 260ms var(--ease-out) 220ms forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.success h3 { font-size: 30px; }
+.eta { display: flex; gap: 10px; align-items: baseline; padding: 12px 14px; border-radius: 12px; background: var(--muted); width: 100%; }
+.eta b { font-weight: 600; }
+.next { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.next li::marker { font: 500 13px var(--font-mono); color: var(--muted-foreground); }
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.dlg, dialog.dlg[open] { transform: none !important; }
+  @starting-style { dialog.dlg[open] { transform: none; } }
+  dialog.sheet { opacity: 0; transition: opacity 150ms ease-out, overlay 150ms allow-discrete, display 150ms allow-discrete; }
+  dialog.sheet[open] { opacity: 1; transition: opacity 200ms ease-out, overlay 200ms allow-discrete, display 200ms allow-discrete; }
+  @starting-style { dialog.sheet[open] { opacity: 0; } }
+  .step-enter, .step-enter[data-dir='back'] { animation-name: fade-in; }
+  .check circle, .check path { animation: none; stroke-dashoffset: 0; }
+  .page { transition: none; }
+  .quick .chip:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="../shared/picker.js"></script>
+<script>
+(() => {
+  const H = window.HAUSY;
+  const I = H.inquiry;
+  const G = H.listings.find((l) => l.managed);
+  const ICON = {
+    moon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  };
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const signal = (v) => (v === 'Cumplís' ? 'evidence' : 'conditional');
+  const looking = H.criteria.filter((c) => !c.startsWith('Mejor')).join(' · ');
+
+  // ── Page behind the dialog ──
+  const header = () => `
+    <header class="h-header">
+      <a class="h-logo" href="#top" aria-label="hausy, inicio">hausy</a>
+      <nav class="h-actions" aria-label="Selección">
+        <a class="btn" href="#lista">Ver selección (${H.listings.length})</a>
+        <button class="btn icon-btn" type="button" data-theme-toggle aria-label="Cambiar tema">${ICON.moon}</button>
+      </nav>
+    </header>`;
+  const card = (l) => `
+    <article class="card lc" data-rank="${l.rank}">
+      <div class="lc-top"><span class="badge" data-signal="conditional">${l.conditionLabel}</span><span class="lc-flags"></span><span class="mono muted small">#${l.rank}</span></div>
+      <div class="lc-main">
+        <div><h3 class="addr">${l.street}</h3><p class="sub">${[l.area, l.barrio].filter(Boolean).join(' · ')} · ${l.amb} amb · ${l.m2} m²</p></div>
+        <div class="lc-price"><span class="price amount">${l.price}</span><span class="per"> /mes</span>${l.approxArs ? `<span class="exp">${l.approxArs} estimado</span>` : ''}<span class="exp">+ ${l.expensas} expensas</span></div>
+      </div>
+      <div class="lc-req"><p class="eyebrow">Lo que pide el aviso <span class="prov" data-prov="published">Publicado</span></p><p>${l.requirement}</p></div>
+      <div class="lc-foot"><span class="source">Publicado en ${l.source} · ${l.agency}</span>
+        ${l.managed ? '<button class="btn btn-primary" type="button" data-open>Enviar consulta</button>' : `<a class="btn" href="https://www.zonaprop.com.ar/" target="_blank" rel="noopener">Ver en ${l.source} <span aria-hidden="true">↗</span></a>`}
+      </div>
+    </article>`;
+  const page = (dialog) => `${header()}
+    <main class="page">
+      <p class="eyebrow" id="top">Selección actual</p>
+      <h1 id="lista">${H.listings.length} propiedades seleccionadas</h1>
+      <p class="muted" style="margin-top:6px">Ordenadas por si podés alquilarlas</p>
+      <h2 class="group-title">Calificás con condiciones <span class="count">3</span></h2>
+      ${H.listings.filter((l) => l.verdict === 'conditional').map(card).join('')}
+    </main>${dialog}`;
+
+  const closeBtn = '<button class="btn icon-btn" type="button" data-close aria-label="Cerrar">' + ICON.close + '</button>';
+  const head = (extra = '') => `<header class="dlg-head"><div><p class="eyebrow">Consulta a ${I.agency}</p><h2 id="dlg-t">${I.listing}</h2>${extra}</div>${closeBtn}</header>`;
+  const sharedBlock = () => `
+    <div class="shared">
+      <h3>Lo que recibe ${I.agency}</h3>
+      <ul>${I.shared.map((s) => `<li><div><p>${s.requirement}</p><p class="muted">Declaraste: ${s.declared}</p></div><span class="badge" data-signal="${signal(s.verdict)}">${s.verdict}</span></li>`).join('')}</ul>
+      <p class="muted small">Lo que buscás: ${looking}</p>
+      <p class="muted small">Además van tu nombre, tu contacto y tu mensaje. Nada más: ni tu presupuesto ni las otras propiedades que viste.</p>
+    </div>`;
+  const fields = (p, { msg = true } = {}) => `
+    <div class="f"><label for="${p}-name">Tu nombre</label>
+      <input id="${p}-name" name="name" autocomplete="name" aria-describedby="${p}-name-err" autofocus>
+      <p class="err" id="${p}-name-err" data-err="name"></p></div>
+    <fieldset class="f" aria-describedby="${p}-c-hint ${p}-c-err">
+      <legend>Cómo te contactan</legend>
+      <p class="hint" id="${p}-c-hint">Email o WhatsApp: con uno alcanza.</p>
+      <div class="two">
+        <div><label for="${p}-email">Email</label><input id="${p}-email" name="email" type="email" autocomplete="email" inputmode="email" aria-describedby="${p}-email-err"><p class="err" id="${p}-email-err" data-err="email"></p></div>
+        <div><label for="${p}-wa">WhatsApp</label><input id="${p}-wa" name="wa" type="tel" autocomplete="tel" inputmode="tel" placeholder="+54 9 11 5555 5555" aria-describedby="${p}-wa-hint ${p}-wa-err"><p class="hint" id="${p}-wa-hint">Con + y código de país.</p><p class="err" id="${p}-wa-err" data-err="wa"></p></div>
+      </div>
+      <p class="err" id="${p}-c-err" data-err="contact"></p>
+    </fieldset>
+    ${msg ? `<div class="f"><label for="${p}-msg">Mensaje <span class="req-tag">opcional</span></label><textarea id="${p}-msg" name="msg" rows="3" placeholder="Por ejemplo: ¿aceptan un perro mediano?"></textarea></div>` : ''}`;
+
+  // ── Validation shared by every variant ──
+  const ERR = {
+    name: 'Escribí tu nombre.',
+    contact: 'Dejá un email o un WhatsApp: con uno alcanza.',
+    email: 'Revisá el email: falta algo como nombre@mail.com.',
+    wa: 'Empezá con + y el código de país, por ejemplo +54 9 11 5555 5555.',
+  };
+  function validate(form) {
+    const v = (n) => (form.elements[n]?.value || '').trim();
+    const e = {};
+    if (!v('name')) e.name = ERR.name;
+    if (!v('email') && !v('wa')) e.contact = ERR.contact;
+    if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) e.email = ERR.email;
+    if (v('wa') && !/^\+\d[\d\s-]{8,}$/.test(v('wa'))) e.wa = ERR.wa;
+    return e;
+  }
+  function showErrors(form, e, focus) {
+    form.querySelectorAll('[data-err]').forEach((el) => { el.textContent = e[el.dataset.err] || ''; });
+    const bad = { name: !!e.name, email: !!(e.email || e.contact), wa: !!(e.wa || e.contact) };
+    Object.entries(bad).forEach(([n, b]) => form.elements[n]?.setAttribute('aria-invalid', String(b)));
+    const list = form.querySelector('.errs');
+    if (list) list.innerHTML = Object.values(e).map((m) => `<li>${m}</li>`).join('');
+    if (focus) {
+      const first = ['name', 'email', 'wa'].find((n) => bad[n]);
+      if (first) form.elements[first].focus();
+    }
+    return !Object.keys(e).length;
+  }
+  function liveValidate(form) {
+    form.addEventListener('input', () => { if (form.dataset.tried) showErrors(form, validate(form), false); });
+  }
+  const contactOf = (form) => {
+    const em = form.elements.email.value.trim();
+    return em ? em : `WhatsApp ${form.elements.wa.value.trim()}`;
+  };
+  async function fakeSend(btn) {
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.setAttribute('data-loading', '');
+    btn.textContent = 'Enviando…';
+    await wait(800);
+    btn.disabled = false;
+    btn.removeAttribute('data-loading');
+    btn.textContent = label;
+  }
+  // Native modal: focus trap, Escape and inert page come from showModal. We return focus explicitly.
+  function wireDialog(stage, dlg, { onOpen, onClose } = {}) {
+    let opener = null;
+    const onClick = (e) => {
+      const o = e.target.closest('[data-open]');
+      if (o) { opener = o; dlg.showModal(); onOpen?.(); return; }
+      if (e.target === dlg || e.target.closest('[data-close]')) dlg.close();
+    };
+    const closed = () => { onClose?.(); opener?.focus(); };
+    stage.addEventListener('click', onClick);
+    dlg.addEventListener('close', closed);
+    return () => { stage.removeEventListener('click', onClick); if (dlg.open) dlg.close(); };
+  }
+
+  // ── 1 · Vista previa como mensaje ──
+  function renderPreview() {
+    return page(`
+      <dialog class="dlg v1" aria-labelledby="dlg-t">
+        <form class="dlg-inner" novalidate>
+          ${head()}
+          <div class="dlg-body">
+            <p class="preview-label"><span>Así lo va a leer ${I.agency}. Completá los espacios.</span></p>
+            <div class="msgcard">
+              <div class="msgmeta"><span>Para: ${I.agency}</span><span class="stamp">Borrador</span></div>
+              <div class="msgtext">
+                <p>Hola, soy <input class="inline-in" name="name" aria-label="Tu nombre" placeholder="tu nombre" autocomplete="name" autofocus>. Me interesa ${I.listing} (${G.amb} ambientes, ${G.price.replace(' ', '\u00a0')}).</p>
+                <p><textarea class="inline-ta" name="msg" aria-label="Tu mensaje (opcional)" placeholder="Sumá una pregunta si querés (opcional)."></textarea></p>
+                <p>Respondeme a <input class="inline-in" name="email" type="email" inputmode="email" autocomplete="email" aria-label="Email" placeholder="tu email"> o por WhatsApp al <input class="inline-in" name="wa" type="tel" inputmode="tel" autocomplete="tel" aria-label="WhatsApp, con + y código de país" placeholder="+54 9 11…">.</p>
+              </div>
+              <div class="attach" aria-label="Datos que adjunta Hausy">
+                <p class="eyebrow">Adjunta Hausy · lo que declaraste</p>
+                <ul>${I.shared.map((s) => `<li><span>${s.requirement}: <span class="muted">${s.declared}</span></span><span class="v" data-signal="${signal(s.verdict)}">${s.verdict}</span></li>`).join('')}</ul>
+                <p class="muted">Busca: ${looking}</p>
+              </div>
+            </div>
+            <p class="hint">Email o WhatsApp: con uno alcanza. No le mandamos tu presupuesto ni las otras propiedades que viste.</p>
+            <div class="quick" aria-label="Agregar una pregunta">
+              <button type="button" class="chip" data-q="¿Aceptan un perro? El aviso no lo dice.">+ ¿Aceptan perro?</button>
+              <button type="button" class="chip" data-q="¿Puedo visitarlo esta semana?">+ Pedir visita</button>
+              <button type="button" class="chip" data-q="¿Qué documentación piden para los ingresos?">+ Documentación</button>
+            </div>
+            <ul class="errs" role="alert"></ul>
+            <div class="slot"></div>
+          </div>
+          <footer class="dlg-foot"><button class="btn btn-primary" type="submit">Enviar consulta</button></footer>
+        </form>
+      </dialog>`);
+  }
+  function setupPreview(stage) {
+    const dlg = stage.querySelector('dialog');
+    const form = dlg.querySelector('form');
+    const submit = form.querySelector('[type=submit]');
+    const msgtext = form.querySelector('.msgtext');
+    const draftHtml = msgtext.innerHTML;
+    let sent = false;
+    liveValidate(form);
+    const reset = () => {
+      if (!sent) return;
+      sent = false;
+      msgtext.innerHTML = draftHtml;
+      form.reset();
+      form.querySelectorAll('input, textarea').forEach((el) => { el.readOnly = false; el.removeAttribute('aria-invalid'); });
+      form.querySelector('.stamp').textContent = 'Borrador';
+      form.querySelector('.stamp').classList.remove('sent-stamp');
+      form.querySelector('.quick').hidden = false;
+      form.querySelector('.slot').innerHTML = '';
+      submit.textContent = 'Enviar consulta';
+      submit.type = 'submit';
+      delete form.dataset.tried;
+    };
+    form.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-q]');
+      if (!q) return;
+      const ta = form.elements.msg;
+      ta.value = (ta.value ? ta.value.trim() + ' ' : '') + q.dataset.q;
+      q.remove();
+      ta.focus();
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (sent) return dlg.close();
+      form.dataset.tried = '1';
+      if (!showErrors(form, validate(form), true)) return;
+      await fakeSend(submit);
+      sent = true;
+      // Show exactly what was sent: no empty blanks, no unused contact clause.
+      const to = contactOf(form);
+      const v = (n) => esc(form.elements[n].value.trim());
+      const reach = [v('email') && `a ${v('email')}`, v('wa') && `por WhatsApp al ${v('wa')}`].filter(Boolean).join(' o ');
+      msgtext.innerHTML = `<p>Hola, soy ${v('name')}. Me interesa ${I.listing} (${G.amb} ambientes, ${G.price.replace(' ', '\u00a0')}).</p>${v('msg') ? `<p>${v('msg')}</p>` : ''}<p>Respondeme ${reach}.</p>`;
+      const stamp = form.querySelector('.stamp');
+      stamp.textContent = 'Enviado · recién';
+      stamp.classList.add('sent-stamp');
+      form.querySelector('.quick').hidden = true;
+      form.querySelector('.slot').innerHTML = `<div class="done" role="status" tabindex="-1"><strong>Listo, le llegó a ${I.agency}.</strong><p>Te va a responder a ${esc(to)}.</p></div>`;
+      form.querySelector('.done').focus();
+      submit.textContent = 'Cerrar';
+    });
+    return wireDialog(stage, dlg, { onOpen: reset });
+  }
+
+  // ── 2 · Dos pasos ──
+  function renderSteps() {
+    return page(`
+      <dialog class="dlg" aria-labelledby="dlg-t">
+        <form class="dlg-inner" novalidate>
+          ${head('<div class="steps" aria-hidden="true"><span data-on></span><span></span></div>')}
+          <div class="dlg-body" id="step-body"></div>
+          <footer class="dlg-foot" id="step-foot"></footer>
+        </form>
+      </dialog>`);
+  }
+  function setupSteps(stage) {
+    const dlg = stage.querySelector('dialog');
+    const form = dlg.querySelector('form');
+    const body = form.querySelector('#step-body');
+    const foot = form.querySelector('#step-foot');
+    const bars = [...form.querySelectorAll('.steps span')];
+    const data = { name: '', email: '', wa: '', msg: '' };
+    let step = 1;
+    let consent = false;
+    const keep = () => { ['name', 'email', 'wa', 'msg'].forEach((n) => { if (form.elements[n]) data[n] = form.elements[n].value; }); };
+    const go = (n, dir) => {
+      keep();
+      step = n;
+      bars.forEach((b, i) => b.toggleAttribute('data-on', i < Math.min(n, 2)));
+      if (n === 1) {
+        body.innerHTML = `<div class="step-enter" data-dir="${dir || ''}" style="display:grid;gap:16px">
+          <h3 class="step-h eyebrow" tabindex="-1">Paso 1 de 2 · Qué se comparte</h3>
+          ${sharedBlock()}
+          <label class="consent"><input type="checkbox" name="consent" ${consent ? 'checked' : ''} aria-describedby="consent-err"><span>Acepto que Hausy le mande esto a ${I.agency} junto con mi contacto.</span></label>
+          <p class="err" id="consent-err" data-err="consent"></p>
+        </div>`;
+        foot.innerHTML = '<span class="grow muted small">Siguiente: cómo te contactan</span><button class="btn btn-primary" type="submit">Continuar</button>';
+      } else if (n === 2) {
+        body.innerHTML = `<div class="step-enter" data-dir="${dir || ''}" style="display:grid;gap:16px">
+          <h3 class="step-h eyebrow" tabindex="-1">Paso 2 de 2 · Cómo te contactan</h3>
+          ${fields('s2')}
+        </div>`;
+        ['name', 'email', 'wa', 'msg'].forEach((k) => { form.elements[k].value = data[k]; });
+        form.elements.name.removeAttribute('autofocus');
+        foot.innerHTML = '<button class="btn grow" type="button" data-back>Volver</button><button class="btn btn-primary" type="submit">Enviar consulta</button>';
+      } else {
+        body.innerHTML = `<div class="step-enter" style="display:grid;gap:16px">
+          <div class="done" role="status"><strong class="step-h" tabindex="-1">Listo, le llegó a ${I.agency}.</strong><p>Te va a responder a ${esc(data.email.trim() || 'WhatsApp ' + data.wa.trim())}.</p></div>
+        </div>`;
+        foot.innerHTML = '<button class="btn btn-primary" type="button" data-close>Cerrar</button>';
+      }
+      delete form.dataset.tried;
+      body.scrollTop = 0;
+      body.querySelector('.step-h').focus();
+    };
+    liveValidate(form);
+    form.addEventListener('change', (e) => {
+      if (e.target.name === 'consent') { consent = e.target.checked; form.querySelector('.consent').toggleAttribute('data-invalid', false); form.querySelector('#consent-err').textContent = ''; }
+    });
+    form.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) go(1, 'back'); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (step === 1) {
+        if (!consent) {
+          form.querySelector('.consent').toggleAttribute('data-invalid', true);
+          form.querySelector('#consent-err').textContent = 'Para seguir, aceptá que se comparta esto.';
+          form.elements.consent.focus();
+          return;
+        }
+        return go(2);
+      }
+      form.dataset.tried = '1';
+      if (!showErrors(form, validate(form), true)) return;
+      await fakeSend(foot.querySelector('[type=submit]'));
+      go(3);
+    });
+    return wireDialog(stage, dlg, { onOpen: () => { if (step === 3) { consent = false; Object.keys(data).forEach((k) => { data[k] = ''; }); } go(step === 2 ? 2 : 1); } });
+  }
+
+  // ── 3 · Sheet lateral ──
+  function renderSheet() {
+    return page(`
+      <dialog class="dlg sheet" aria-labelledby="dlg-t">
+        <form class="dlg-inner" novalidate>
+          <div class="grab" aria-hidden="true"></div>
+          ${head()}
+          <div class="dlg-body">
+            <div class="recap"><span class="c">${G.conditionLabel}</span><span class="addr">${G.street}</span><span class="price" style="white-space:nowrap">${G.price}<span class="muted" style="font-weight:400"> /mes</span></span><span class="muted" style="grid-column:1/-1">${G.barrio} · ${G.amb} amb · ${G.m2} m²</span></div>
+            ${fields('sh')}
+            <details class="more"><summary>Lo que recibe ${I.agency}</summary>${sharedBlock()}</details>
+            <div class="slot"></div>
+          </div>
+          <footer class="dlg-foot"><button class="btn btn-primary" type="submit">Enviar consulta</button></footer>
+        </form>
+      </dialog>`);
+  }
+  function setupSheet(stage) {
+    const dlg = stage.querySelector('dialog');
+    const form = dlg.querySelector('form');
+    const main = stage.querySelector('.page');
+    const target = stage.querySelector('.lc [data-open]').closest('.lc');
+    const submit = form.querySelector('[type=submit]');
+    let sent = false;
+    liveValidate(form);
+    // Slide the column left so the card stays readable beside the sheet.
+    const shift = () => {
+      const vw = document.documentElement.clientWidth;
+      if (vw <= 720) return 0;
+      const r = main.getBoundingClientRect();
+      const free = vw - Math.min(440, vw) - 24;
+      return Math.max(0, Math.min(r.right - free, r.left - 16));
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (sent) return dlg.close();
+      form.dataset.tried = '1';
+      if (!showErrors(form, validate(form), true)) return;
+      await fakeSend(submit);
+      sent = true;
+      form.querySelectorAll('input, textarea').forEach((el) => { el.disabled = true; });
+      const slot = form.querySelector('.slot');
+      slot.innerHTML = `<div class="done" role="status" tabindex="-1"><strong>Listo, le llegó a ${I.agency}.</strong><p>Te va a responder a ${esc(contactOf(form))}.</p></div>`;
+      slot.firstElementChild.focus();
+      submit.textContent = 'Cerrar';
+    });
+    return wireDialog(stage, dlg, {
+      onOpen: () => {
+        if (sent) { sent = false; form.reset(); form.querySelectorAll('input, textarea').forEach((el) => { el.disabled = false; }); form.querySelector('.slot').innerHTML = ''; submit.textContent = 'Enviar consulta'; delete form.dataset.tried; }
+        target.toggleAttribute('data-active', true);
+        main.style.transition = 'transform 360ms var(--ease-drawer)';
+        main.style.transform = `translateX(${-shift()}px)`;
+      },
+      onClose: () => {
+        target.removeAttribute('data-active');
+        main.style.transition = 'transform 200ms var(--ease-out)';
+        main.style.transform = '';
+      },
+    });
+  }
+
+  // ── 4 · Confirmación con próximos pasos ──
+  function renderConfirm() {
+    return page(`
+      <dialog class="dlg" aria-labelledby="dlg-t">
+        <form class="dlg-inner" novalidate>
+          ${head()}
+          <div class="dlg-body" id="c-body">
+            ${fields('cf')}
+            ${sharedBlock()}
+          </div>
+          <footer class="dlg-foot" id="c-foot"><button class="btn btn-primary" type="submit">Enviar consulta</button></footer>
+        </form>
+      </dialog>`);
+  }
+  function setupConfirm(stage) {
+    const dlg = stage.querySelector('dialog');
+    const form = dlg.querySelector('form');
+    const body = form.querySelector('#c-body');
+    const foot = form.querySelector('#c-foot');
+    const formHtml = body.innerHTML;
+    const lc = stage.querySelector('.lc [data-open]').closest('.lc');
+    let sentTo = null;
+    let marked = false;
+    liveValidate(form);
+    const successHtml = (to, again) => `
+      <div class="success" tabindex="-1" role="status">
+        <svg class="check" viewBox="0 0 56 56" aria-hidden="true"${again ? ' style="--x:0"' : ''}><circle cx="28" cy="28" r="24"/><path d="M18 29l7 7 13-15"/></svg>
+        <h3>Consulta enviada</h3>
+        <p>${I.agency} recibió tu consulta por ${I.listing} y te va a escribir a <b>${esc(to)}</b>.</p>
+        <p class="eta"><b>Suele responder en 1 día hábil.</b><span class="muted small">Si no te escribe, reenviá la consulta desde la tarjeta.</span></p>
+        <div><p class="eyebrow" style="margin-bottom:8px">Mientras tanto</p>
+        <ol class="next">
+          <li>Tené a mano tus recibos de ingresos: pide 3 veces el alquiler y tu monto exacto define si calificás.</li>
+          <li>Preguntale por mascotas cuando te escriba: el aviso no lo publica.</li>
+          <li>Seguí viendo: la consulta queda marcada en tu selección.</li>
+        </ol></div>
+      </div>`;
+    const showSuccess = (again) => {
+      body.innerHTML = successHtml(sentTo, again);
+      if (again) body.querySelectorAll('.check *').forEach((n) => { n.style.animation = 'none'; n.style.strokeDashoffset = '0'; });
+      foot.innerHTML = '<button class="btn btn-primary" type="button" data-close>Seguir viendo</button>';
+      body.querySelector('.success').focus();
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      form.dataset.tried = '1';
+      if (!showErrors(form, validate(form), true)) return;
+      await fakeSend(foot.querySelector('[type=submit]'));
+      sentTo = contactOf(form);
+      showSuccess(false);
+      markCard();
+    });
+    const cleanup = wireDialog(stage, dlg, {
+      onOpen: () => { if (sentTo) showSuccess(true); },
+    });
+    function markCard() {
+        if (marked) return;
+        marked = true;
+        lc.querySelector('.lc-flags').innerHTML = '<span class="badge lc-done" data-signal="evidence">Consultada hoy</span>';
+        const b = lc.querySelector('[data-open]');
+        b.classList.remove('btn-primary');
+        b.textContent = 'Ver consulta';
+    }
+    return cleanup;
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-theme-toggle]')) return;
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+
+  Proto.start({
+    title: 'Diálogo de consulta',
+    replay: true,
+    variants: [
+      { name: 'Vista previa', axis: 'Personalidad: el mensaje tal como lo lee la inmobiliaria', render: renderPreview, setup: setupPreview },
+      { name: 'Dos pasos', axis: 'Secuencia: primero qué se comparte, después cómo te contactan', render: renderSteps, setup: setupSteps },
+      { name: 'Sheet lateral', axis: 'Layout: panel al costado, la tarjeta sigue a la vista', render: renderSheet, setup: setupSheet },
+      { name: 'Próximos pasos', axis: 'Estado de éxito: qué pasa después de enviar', render: renderConfirm, setup: setupConfirm },
+    ],
+  });
+})();
+</script>
+</body>
+</html>

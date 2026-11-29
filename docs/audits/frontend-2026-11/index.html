@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Auditoría frontend Hausy</title>
+<link rel="stylesheet" href="shared/hausy.css">
+<script src="shared/data.js"></script>
+<style>
+  .doc { max-width: 1040px; margin: 0 auto; padding: 48px 16px 120px; }
+  .doc > header { margin-bottom: 48px; }
+  .doc h1 { font-size: clamp(36px, 6vw, 56px); letter-spacing: -0.02em; margin: 12px 0 16px; }
+  .doc h1 em { color: var(--primary); }
+  .doc h2 { font-size: clamp(26px, 4vw, 34px); margin: 64px 0 8px; scroll-margin-top: 24px; }
+  .doc h3 { font-size: 22px; margin: 32px 0 8px; }
+  .lede { font-size: 18px; color: var(--muted-foreground); max-width: 62ch; }
+  .doc p + p { margin-top: 12px; }
+  .doc p, .doc li { max-width: 72ch; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+  nav.toc a { text-decoration: none; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-top: 20px; }
+  .proto { display: flex; flex-direction: column; gap: 10px; padding: 20px; text-decoration: none; color: inherit;
+    transition: transform 140ms var(--ease-out), border-color 150ms ease; }
+  .proto:active { transform: scale(0.98); }
+  @media (hover: hover) and (pointer: fine) { .proto:hover { border-color: var(--primary); } }
+  .proto h3 { margin: 0; }
+  .proto .variants { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+  .proto .variants span { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: var(--secondary); }
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 24px; }
+  .stat { padding: 16px; }
+  .stat b { display: block; font: 500 30px/1.1 var(--font-serif); }
+  .stat span { font-size: 14px; color: var(--muted-foreground); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 16px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { font: 500 12px/1.2 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+  td code, li code, p code { font: 13px/1.4 var(--font-mono); background: var(--secondary); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .finding { padding: 18px 20px; margin-top: 12px; }
+  .finding header { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  .finding h4 { font: 600 16px/1.35 var(--font-sans); margin: 0; flex: 1 1 280px; }
+  .finding p { margin-top: 8px; color: var(--muted-foreground); }
+  .finding .ev { font-size: 13px; margin-top: 8px; }
+  .finding .ev a { color: var(--primary); }
+  .sev { font: 600 12px/1 var(--font-mono); padding: 5px 8px; border-radius: 6px; }
+  .sev-p0 { background: var(--signal-missing-surface); color: var(--signal-missing); }
+  .sev-p1 { background: var(--signal-conditional-surface); color: var(--signal-conditional); }
+  .sev-p2 { background: var(--signal-unknown-surface); color: var(--signal-unknown); }
+  .shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); margin-top: 16px; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; height: 180px; object-fit: cover; object-position: top; border-radius: 12px; border: 1px solid var(--border); display: block; }
+  .shots figcaption { font-size: 13px; color: var(--muted-foreground); margin-top: 6px; }
+  .note { padding: 16px 20px; border-left: 3px solid var(--brand-mark); background: var(--card); border-radius: 0 12px 12px 0; margin-top: 16px; }
+  ol.priority li { margin-top: 10px; }
+  a { color: var(--primary); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <header>
+    <p class="eyebrow">Auditoría frontend · 28 nov 2026 · localhost:3000 (rama dev, con cambios sin commitear)</p>
+    <h1>Lo que el inquilino <em>siente</em> entre buscar y consultar.</h1>
+    <p class="lede">Tres auditores recorrieron la app en vivo con <code>agent-browser</code>: el flujo de búsqueda, el motion y la responsividad. Usaron las skills de Emil Kowalski, BADESIGN y mobile-native, y midieron en 5 tamaños de pantalla, de 320 a 1440 px. Arriba están los prototipos para elegir dirección. Debajo, la evidencia.</p>
+    <div class="stat-row">
+      <div class="card stat"><b>3</b><span>problemas P0 (rompen algo visible)</span></div>
+      <div class="card stat"><b>13</b><span>problemas P1</span></div>
+      <div class="card stat"><b>716 ms</b><span>transición landing → resultados (22 animaciones)</span></div>
+      <div class="card stat"><b>~1.400 px</b><span>scroll hasta la primera tarjeta en mobile</span></div>
+      <div class="card stat"><b>60 fps</b><span>WebGPU renderizando en reposo y fuera de pantalla</span></div>
+    </div>
+    <p class="note" style="margin-top:16px"><b>Ronda 2:</b> auditoría de patrones AI y cuatro direcciones visuales → <a href="round2/index.html">Hausy sin slop</a>. Decisiones de esta ronda en <a href="decisions.md">decisions.md</a>.</p>
+    <nav class="toc" aria-label="Secciones">
+      <a class="chip" href="#prototipos">Prototipos</a>
+      <a class="chip" href="#prioridad">Orden sugerido</a>
+      <a class="chip" href="#hallazgos">Hallazgos</a>
+      <a class="chip" href="#cambios">Antes / Después</a>
+      <a class="chip" href="#motion">Motion</a>
+      <a class="chip" href="#responsive">Responsive</a>
+      <a class="chip" href="#limpieza">Limpieza</a>
+    </nav>
+  </header>
+
+  <section>
+    <h2 id="prototipos">Prototipos para elegir</h2>
+    <p>Cada página muestra una vista con 4 direcciones distintas. Para cambiar de variante: <kbd>1</kbd>–<kbd>4</kbd>, <kbd>←</kbd>/<kbd>→</kbd> o el selector de abajo; <kbd>R</kbd> repite la animación y <code>?theme=light</code> fuerza el tema claro. Todas cumplen el estándar de Emil: ease-out, menos de 300 ms, reduced motion y hover solo con mouse. También funcionan a 320 px.</p>
+    <div class="grid">
+      <a class="card proto" href="prototypes/result-card.html">
+        <span class="eyebrow">Resultados</span><h3>Tarjeta de resultado</h3>
+        <p class="muted">Hoy mide 430 px, repite la dirección, mezcla USD con ARS, tiene dos CTA al mismo link y no dice lo que falta confirmar.</p>
+        <div class="variants"><span>Ficha técnica</span><span>Evidencia primero</span><span>Comparador</span><span>Compacta + detalle</span></div>
+      </a>
+      <a class="card proto" href="prototypes/streaming-reply.html">
+        <span class="eyebrow">Motion + layout</span><h3>Espera y respuesta en streaming</h3>
+        <p class="muted">Hoy el texto llega en ráfagas a 5 Hz, hay 4 indicadores de carga a la vez y la respuesta parpadea al terminar.</p>
+        <div class="variants"><span>Pasos verificables</span><span>Resumen arriba</span><span>Anotación en la tarjeta</span><span>Silencioso</span></div>
+      </a>
+      <a class="card proto" href="prototypes/landing-to-results.html">
+        <span class="eyebrow">Motion</span><h3>Landing → resultados</h3>
+        <p class="muted">Hoy son 716 ms y 22 animaciones, con doble entrada de skeletons y todo asentado recién a ~1,3 s.</p>
+        <div class="variants"><span>Carry</span><span>Split</span><span>Ink-drop</span><span>Instant</span></div>
+      </a>
+      <a class="card proto" href="prototypes/mobile-workspace.html">
+        <span class="eyebrow">Responsive</span><h3>Workspace en el celular</h3>
+        <p class="muted">Hoy el header se corta a 320, hay scroll dentro de scroll y la primera tarjeta queda ~1.400 px abajo.</p>
+        <div class="variants"><span>Resultados primero</span><span>Pestañas</span><span>Hoja de conversación</span><span>Lectura como tarjeta</span></div>
+      </a>
+      <a class="card proto" href="prototypes/situation-panel.html">
+        <span class="eyebrow">Flujo</span><h3>Panel «Tu situación»</h3>
+        <p class="muted">Hoy los botones no hacen lo que dicen y lo que se ve no coincide con lo que se aplica. A 320 ocupa 818 px.</p>
+        <div class="variants"><span>En el composer</span><span>Entrevista breve</span><span>Después de la primera búsqueda</span><span>Ficha del inquilino</span></div>
+      </a>
+      <a class="card proto" href="prototypes/refine.html">
+        <span class="eyebrow">Flujo</span><h3>Refinamiento y lista que cambia</h3>
+        <p class="muted">Hoy la lista se reemplaza sin aviso, hay criterios contradictorios y el estado vacío dice «Por qué las elegí».</p>
+        <div class="variants"><span>Diff visible</span><span>Criterios editables</span><span>Historial de cortes</span><span>Vacío que propone</span></div>
+      </a>
+      <a class="card proto" href="prototypes/inquiry.html">
+        <span class="eyebrow">Conversión</span><h3>Diálogo de consulta</h3>
+        <p class="muted">Hoy la confirmación se ve rota (P0), cierra sin animación, los inputs miden 14,4 px y no dice qué contacto es obligatorio.</p>
+        <div class="variants"><span>Vista previa</span><span>Dos pasos</span><span>Sheet lateral</span><span>Próximos pasos</span></div>
+      </a>
+    </div>
+
+    <h3>Cuándo conviene cada variante</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Vista</th><th>Variante</th><th>Eje</th><th>Gana cuando</th><th>Costo</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="4">Tarjeta</td><td>Ficha técnica</td><td>Densidad</td><td>Se escanean más de 10 avisos y se comparan números</td><td>Las citas quedan detrás de un acordeón</td></tr>
+        <tr><td>Evidencia primero</td><td>Jerarquía</td><td>Lo que se vende es confiar en la evidencia</td><td>~380 px por tarjeta</td></tr>
+        <tr><td>Comparador</td><td>Layout</td><td>La decisión se reduce al top 3</td><td>Dos tratamientos en una misma página; en mobile se pierde la alineación</td></tr>
+        <tr><td>Compacta + detalle</td><td>Interacción</td><td>Listas largas, mobile first</td><td>Un toque más para ver las citas</td></tr>
+        <tr><td rowspan="4">Streaming</td><td>Pasos verificables</td><td>Historia de progreso</td><td>La espera es larga y la confianza importa</td><td>Sigue en la columna angosta con scroll propio</td></tr>
+        <tr><td>Resumen arriba</td><td>Layout</td><td>La lectura tiene que estar junto a la evidencia</td><td>Solo 3 líneas hasta «Leer completo»</td></tr>
+        <tr><td>Anotación en la tarjeta</td><td>Interacción</td><td>Cada explicación pertenece a su tarjeta</td><td>La altura de las tarjetas crece durante el stream</td></tr>
+        <tr><td>Silencioso</td><td>Contención</td><td>Backend rápido y producto calmo</td><td>Entre párrafos solo cambia el contador</td></tr>
+        <tr><td rowspan="4">Landing → resultados</td><td>Carry</td><td>Elemento compartido · 360 ms</td><td>Querés que se vea la consulta convertirse en conversación</td><td>Crossfade de texto entre dos saltos de línea</td></tr>
+        <tr><td>Split</td><td>Slide espacial · 336 ms</td><td>El workspace se lee como paneles que llegan</td><td>No queda vínculo visual con la landing</td></tr>
+        <tr><td>Ink-drop</td><td>Deleite único · 454 ms</td><td>Primera búsqueda, momento de marca</td><td>Excede los 300 ms; solo una vez por sesión</td></tr>
+        <tr><td>Instant</td><td>Base de velocidad · 127 ms</td><td>Búsquedas repetidas</td><td>No da sentido de lugar</td></tr>
+        <tr><td rowspan="4">Mobile</td><td>Resultados primero</td><td>Prioridad de contenido</td><td>La mayoría de las visitas son para escanear la selección</td><td>El razonamiento queda a un toque y es fácil no verlo</td></tr>
+        <tr><td>Pestañas</td><td>Modelo de navegación</td><td>Se alterna seguido entre hablar y comparar</td><td>No se ven las dos cosas juntas</td></tr>
+        <tr><td>Hoja de conversación</td><td>Gesto</td><td>Ambas siempre a mano, como en una app de mapas</td><td>La más compleja de construir; hay que probarla en un teléfono real</td></tr>
+        <tr><td>Lectura como tarjeta</td><td>Stream unificado</td><td>La lectura es parte de los resultados</td><td>La tarjeta de lectura ocupa espacio arriba</td></tr>
+        <tr><td rowspan="4">Tu situación</td><td>En el composer</td><td>Ubicación</td><td>La situación es parte de la consulta</td><td>A 320 los chips ocupan 2 filas</td></tr>
+        <tr><td>Entrevista breve</td><td>Secuencia</td><td>Querés máxima declaración</td><td>Un paso antes del primer resultado</td></tr>
+        <tr><td>Después de la primera búsqueda</td><td>Momento</td><td>La primera búsqueda tiene que ser lo más rápida posible, y la pregunta llega con un motivo</td><td>Los primeros resultados salen todos «A confirmar»</td></tr>
+        <tr><td>Ficha del inquilino</td><td>Persistencia</td><td>La situación es un perfil duradero</td><td>Ocupa lugar en el header</td></tr>
+        <tr><td rowspan="4">Refinamiento</td><td>Diff visible</td><td>Historia de motion</td><td>Se refina seguido y la confianza es frágil</td><td>La que más motion tiene</td></tr>
+        <tr><td>Criterios editables</td><td>Interacción</td><td>El usuario piensa en filtros</td><td>Se aleja de la conversación pura</td></tr>
+        <tr><td>Historial de cortes</td><td>Layout</td><td>Se explora y se vuelve atrás</td><td>Las pestañas se acumulan</td></tr>
+        <tr><td>Vacío que propone</td><td>Estado vacío</td><td>Los criterios estrictos suelen dar cero</td><td>Solo sirve en el caso vacío; combinarla con otra</td></tr>
+        <tr><td rowspan="4">Consulta</td><td>Vista previa</td><td>Personalidad</td><td>Contactar a una inmobiliaria se siente riesgoso</td><td>Inputs inline poco habituales</td></tr>
+        <tr><td>Dos pasos</td><td>Secuencia</td><td>El consentimiento tiene que ser explícito</td><td>Un paso más antes de enviar</td></tr>
+        <tr><td>Sheet lateral</td><td>Layout</td><td>La propiedad tiene que seguir visible</td><td>En el celular el sheet tapa casi todo</td></tr>
+        <tr><td>Próximos pasos</td><td>Estado de éxito</td><td>Las inmobiliarias responden lento</td><td>El plazo de respuesta necesita datos reales</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Los prototipos usan datos reales de la búsqueda «2 ambientes en Palermo con luz». Hay contenido inventado en tres lugares: las propiedades nuevas que entran en <em>Refinamiento</em>, el plazo «1 día hábil» de <em>Próximos pasos</em> y las equivalencias ≈ ARS, marcadas como estimadas. Nada de eso debe llegar a producción sin datos reales.</p>
+  </section>
+
+  <section>
+    <h2 id="prioridad">Orden sugerido</h2>
+    <ol class="priority">
+      <li><b>Arreglos baratos, sin decisión de diseño, en una tarde.</b> El parpadeo al terminar el streaming, <code>display:block</code> en la confirmación, el header a 320, inputs de 16 px, hovers con <code>(hover:hover)</code>, <code>scroll-padding-top</code>, «Failed to fetch» en castellano con «Reintentar», <code>---</code> → <code>&lt;hr&gt;</code>, «Hasta 2 + Desde 2» → «2 ambientes» y pausar el WebGPU en reposo.</li>
+      <li><b>Bugs de comportamiento.</b> Que «Tu situación» muestre lo que se aplica, que «Buscar sin esto» y «Usar estos datos» hagan lo que dicen, la burbuja vacía en la aclaración, y que el editor de agencia use <code>showModal()</code>.</li>
+      <li><b>Decisiones de diseño, con los prototipos.</b> Tarjeta, streaming y workspace mobile primero, porque son las de mayor impacto. Después Tu situación, refinamiento y consulta.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2 id="hallazgos">Hallazgos</h2>
+    <h3>P0: rompen algo visible</h3>
+    <article class="card finding"><header><span class="sev sev-p0">P0</span><h4>La respuesta del agente parpadea al terminar el streaming</h4></header>
+      <p>Al cerrar el stream, el <code>&lt;li&gt;</code> pendiente (sin key) se reemplaza por uno nuevo con <code>key={turn.id}</code>. Ese elemento nuevo corre <code>rise-in</code> de 420 ms desde opacity 0, así que el texto completo desaparece y vuelve a subir en cada respuesta. Medido: 8688 ms en la primera búsqueda y 7773 → 8206 ms en la repregunta.</p>
+      <p class="ev"><code>frontend/app/components/search-experience.tsx:624-656</code> · <code>frontend/app/globals.css:913-916</code> · Fix: animar solo <code>.conversation-pending</code> y no <code>.conversation-turn</code>.</p></article>
+    <article class="card finding"><header><span class="sev sev-p0">P0</span><h4>La confirmación de la consulta se ve rota en el momento de conversión</h4></header>
+      <p><code>&lt;output class="inquiry-sent"&gt;</code> es inline: el fondo y el padding se cortan por línea y el texto queda bajo el divisor del encabezado.</p>
+      <p class="ev"><code>globals.css:3813</code> sin <code>display:block</code> · <a href="shots/flow-20-inquiry-sent.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p0">P0</span><h4>Header del workspace cortado a 320 px y zoom de iOS en el composer</h4></header>
+      <p>A 320, <code>.header-actions</code> termina en x=391: «Ingresar» queda cortado y el botón de tema no se ve. El overflow está oculto por <code>.site-shell{overflow-x:clip}</code>. El textarea del workspace mide 15 px porque <code>[data-view='workspace'] .query-control textarea</code> le gana a la regla mobile de 1rem, y eso dispara el zoom de iOS.</p>
+      <p class="ev"><code>globals.css:281, 286-301, 1042, 2844</code> · <a href="shots/responsive-results-320-dark.png">captura 320</a></p></article>
+
+    <h3>P1: flujo y comportamiento</h3>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>«Tu situación» parece borrada pero se sigue aplicando</h4></header>
+      <p>Después de «Empezar de nuevo», el panel vuelve a decir «Opcional…», pero los resultados siguen filtrando por garantía e ingresos. <code>saved</code> es estado local y se pierde al remontar el panel. Además, «Buscar sin esto» solo pliega y «Usar estos datos» no busca.</p>
+      <p class="ev"><code>qualification-panel.tsx:102, 285</code> · <a href="shots/flow-13-after-start-over.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>El refinamiento reemplaza la lista sin aviso</h4></header>
+      <p>Mientras carga, la lista vieja se ve a plena opacidad. Después cambia de golpe (el #1 pasó de Bonpland a Dorrego) y nada explica qué entró o qué salió. <code>aria-busy</code> está solo en la conversación.</p>
+      <p class="ev"><code>search-experience.tsx:566</code> · <a href="shots/flow-11-followup-loading.png">antes</a> / <a href="shots/flow-12-followup-streaming.png">después</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>La lectura de Hausy no entra en su columna y no se conecta con las tarjetas</h4></header>
+      <p>Son 1.471 px de texto en un visor de 481 px con scroll propio. Aparece un «---» literal, los «#1/#2/#3» no llevan a ninguna tarjeta y el texto dice «te muestro los tres» mientras el encabezado dice «10 propiedades».</p>
+      <p class="ev"><code>agent-reply.tsx:20-43</code> · <a href="shots/flow-07-mid-stream.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>La tarjeta calla lo que el agente pide confirmar</h4></header>
+      <p>Bulnes 1455 dice «Calificás» sin aclarar que no publica si acepta perros ni que la luz figura como «Falta», aunque la luz era la preferencia principal. Quien mira solo las tarjetas se lleva otra conclusión. Mostrar el dato faltante no cambia la semántica de elegibilidad; cambiar el veredicto sí, y eso requiere aprobación.</p>
+      <p class="ev"><code>property-card.tsx:195-200, 415</code></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Streaming entrecortado y cuatro indicadores de carga a la vez</h4></header>
+      <p>Llegan ~240 car/s, pero en ráfagas de 35–93 caracteres cada ~195 ms. Al mismo tiempo se ven el título, los skeletons, «Consultando el inventario…» y la working-line. <code>aria-live</code> anuncia el bloque entero unas 10 veces por segundo.</p>
+      <p class="ev"><code>search-experience.tsx:241, 645</code> · <code>globals.css:1016</code></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Doble entrada de resultados y repregunta lenta</h4></header>
+      <p>Los skeletons tienen su propia entrada dentro del morph del contenedor, que dura 600 ms, y las tarjetas reales suman otros 520 ms: todo se asienta a ~1,3 s. Cada repregunta, que se hace decenas de veces, carga una View Transition de 614 ms sobre toda la página.</p>
+      <p class="ev"><code>globals.css:1261-1270, 1557-1590, 2582-2653</code></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>WebGPU a 60 fps aunque nadie lo mire</h4></header>
+      <p>Medí 120 <code>GPUQueue.submit</code> en 2 s con la página quieta, y lo mismo con el canvas 1368 px fuera de pantalla. En reposo cada frame dibuja lo mismo. Consume batería mientras el usuario lee resultados.</p>
+      <p class="ev"><code>components/prompt-luminary/renderer.ts:218-223</code></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Error crudo en inglés, sin reintentar</h4></header>
+      <p>Si se cae la red, el usuario lee «Failed to fetch» en 12 px abajo a la izquierda, sin ninguna acción posible.</p>
+      <p class="ev"><code>search-experience.tsx:293-297</code> · <a href="shots/flow-15-network-error.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Burbuja vacía al responder una aclaración</h4></header>
+      <p>El log muestra «VOS» con la burbuja vacía, y la tarjeta de aclaración sigue visible debajo de la respuesta que llega, porque <code>answerClarification</code> no setea <code>pendingQuery</code>.</p>
+      <p class="ev"><code>search-experience.tsx:319, 641</code> · <a href="shots/flow-17-clarification-answered-loading.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Mobile: navegación desaparecida, scroll anidado y primera tarjeta a ~1.400 px</h4></header>
+      <p>«Cómo funciona», «Principios» y «Soy inmobiliaria» se ocultan sin reemplazo. Los criterios no tienen límite: con 10 chips ocupan unos 370 px. El log tiene <code>max-height:420px</code> dentro de una página que también scrollea, y la pista «Enter para sumar» aparece en pantallas táctiles.</p>
+      <p class="ev"><code>globals.css:2738, 2826-2830</code> · <a href="shots/flow-22-mobile-results.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Hover pegado en pantallas táctiles: 19 reglas sin gate</h4></header>
+      <p>Por ejemplo <code>.theme-toggle:hover</code> con translateY, los chips de situación y <code>.results-link</code>. Además, en <code>.results-link</code> y <code>.examples button</code> el press <code>scale(.97)</code> salta sin animar, porque <code>transform</code> no está en la transition.</p>
+      <p class="ev"><code>globals.css:397, 403, 438, 812, 3367</code></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>El editor de agencia no es modal e iOS hace zoom en sus inputs</h4></header>
+      <p>Usa <code>&lt;dialog open aria-modal&gt;</code> sin <code>showModal()</code>: Tab sale al fondo y el foco no vuelve al cerrar. Tiene 33 campos a 14,4 px, y el nombre de la agencia se corta sin «…».</p>
+      <p class="ev"><code>agency-dashboard.tsx:308-311, 481</code> · <code>globals.css:1987, 2423</code> · <a href="shots/responsive-agency-editor-390-dark.png">captura</a></p></article>
+    <article class="card finding"><header><span class="sev sev-p1">P1</span><h4>Densidad baja y CTA duplicados en las tarjetas</h4></header>
+      <p>10 tarjetas de ~430 px dan una página de 5.125 px. La dirección cruda se repite y USD y ARS se mezclan sin equivalencia. «Contactar» y «Ver publicación» usan la misma <code>href</code>, y en las propiedades gestionadas se suma un tercer botón.</p>
+      <p class="ev"><code>property-card.tsx:481-503</code> · <a href="shots/flow-08-results-full.png">captura</a></p></article>
+
+    <h3>P2</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Problema</th><th>Dónde</th></tr></thead>
+      <tbody>
+        <tr><td>«Hasta 2 ambientes» y «Desde 2 ambientes» juntos, también en el payload que recibe la agencia</td><td><code>listing-labels.ts:108-109</code></td></tr>
+        <tr><td>«Destacada por Hausy» cae en los mismos 3 «Calificás» y aparece 9 s después que las tarjetas</td><td><code>search-experience.tsx:270</code></td></tr>
+        <tr><td>La leyenda «Inferido» no tiene borde punteado por un problema de especificidad</td><td><code>globals.css:1149-1172</code></td></tr>
+        <tr><td>«Por qué las elegí» aparece con 0 resultados, y el estado vacío no propone aflojar condiciones</td><td><code>property-list.tsx:200-217</code></td></tr>
+        <tr><td>La vista de trabajo arranca con scroll de 65 px y el título queda bajo el header sticky</td><td>sin <code>scroll-padding-top</code></td></tr>
+        <tr><td>El logo borra la conversación sin confirmar</td><td><code>search-experience.tsx:527</code></td></tr>
+        <tr><td>El cambio de tema arrastra 82 transiciones con 5 duraciones distintas</td><td><code>globals.css:432-446</code></td></tr>
+        <tr><td>El wordmark tarda 700 ms en cada cruce de scroll y la salida del hero-title usa ease-in</td><td><code>globals.css:329-341, 2614</code></td></tr>
+        <tr><td>El glow escribe variables CSS heredables en cada pointermove y recalcula el estilo de todo el subárbol</td><td><code>pointer-glow.ts:19-21</code></td></tr>
+        <tr><td><code>transition-all</code> en el botón base; <code>.agency-loading</code> anima <code>background-position</code></td><td><code>components/ui/button.tsx:7</code> · <code>globals.css:2330</code></td></tr>
+        <tr><td>Textos de 10–11 px (procedencia, h5 de tarjetas, «Vos/Hausy») por debajo del mínimo de 12 px de BADESIGN</td><td>varios</td></tr>
+        <tr><td>Chips de situación y pestañas de auth de 42 px en táctil</td><td><code>globals.css:2961</code></td></tr>
+        <tr><td>Una URL dentro de una cita desborda la tarjeta</td><td><code>globals.css:1415</code> · <a href="shots/responsive-worst-320-card2-light.png">captura</a></td></tr>
+        <tr><td>Reduced motion lleva todo a 0,01 ms en vez de dejar fades suaves</td><td><code>globals.css:2934-2950</code></td></tr>
+        <tr><td><code>/inmobiliaria</code> sin sesión se muestra como error, con un «Ir a ingreso» de 83×24 px</td><td><code>agency-dashboard.tsx</code></td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="shots">
+      <figure><a href="shots/flow-07-mid-stream.png"><img src="shots/flow-07-mid-stream.png" alt="Workspace con la lectura en columna angosta" loading="lazy"></a><figcaption>Lectura en 380 px con scroll propio</figcaption></figure>
+      <figure><a href="shots/flow-20-inquiry-sent.png"><img src="shots/flow-20-inquiry-sent.png" alt="Confirmación de consulta rota" loading="lazy"></a><figcaption>P0: confirmación de consulta</figcaption></figure>
+      <figure><a href="shots/responsive-results-320-dark.png"><img src="shots/responsive-results-320-dark.png" alt="Header cortado a 320" loading="lazy"></a><figcaption>P0: header a 320 px</figcaption></figure>
+      <figure><a href="shots/flow-23-mobile-card.png"><img src="shots/flow-23-mobile-card.png" alt="Tarjetas en mobile" loading="lazy"></a><figcaption>Tarjetas en mobile: dos CTA al mismo link</figcaption></figure>
+      <figure><a href="shots/flow-15-network-error.png"><img src="shots/flow-15-network-error.png" alt="Error Failed to fetch" loading="lazy"></a><figcaption>«Failed to fetch»</figcaption></figure>
+      <figure><a href="shots/responsive-qual-320-dark.png"><img src="shots/responsive-qual-320-dark.png" alt="Panel Tu situación a 320" loading="lazy"></a><figcaption>Tu situación a 320: 818 px</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="cambios">Antes / Después</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Antes</th><th>Después</th><th>Por qué</th></tr></thead>
+      <tbody>
+        <tr><td><code>.conversation-turn, .conversation-pending { animation: rise-in 420ms }</code></td><td><code>.conversation-pending { animation: rise-in 240ms var(--ease-out) both }</code>, sin regla para <code>.conversation-turn</code></td><td>Elimina el parpadeo P0</td></tr>
+        <tr><td><code>.inquiry-sent { padding… }</code> sobre <code>&lt;output&gt;</code></td><td>agregar <code>display:block</code></td><td>Arregla el P0 de conversión</td></tr>
+        <tr><td><code>.site-header { gap:1.5rem }</code> y tres pills</td><td>en ≤640: <code>gap:.5rem</code>, chip «10» con <code>aria-label</code>, un solo menú</td><td>Header a 320</td></tr>
+        <tr><td><code>[data-view='workspace'] … textarea { font-size:.9375rem }</code>; <code>.agency-field { .9rem }</code></td><td><code>@media (pointer:coarse) { font-size:1rem }</code></td><td>Sin zoom de iOS</td></tr>
+        <tr><td><code>onReply: d =&gt; setPendingReply(t =&gt; t + d)</code></td><td>buffer drenado por rAF: <code>max(2, ceil(buffer/10))</code> caracteres por frame; directo si hay reduced motion</td><td>Tipeo continuo en vez de bloques a 5 Hz</td></tr>
+        <tr><td><code>loop = frameLoop(gpu, render)</code> siempre</td><td>loop solo con hover, focus o trabajo activo; si no, <code>drawStill()</code>, más un <code>IntersectionObserver</code></td><td>De 120 a ~0 submits cada 2 s en reposo</td></tr>
+        <tr><td>View Transition <code>turn</code> de 560 ms</td><td><code>:root[data-morphing='turn']::view-transition-group(*) { animation-duration: 220ms }</code> o un fade de 200 ms del bloque nuevo</td><td>Acción frecuente: menos de 300 ms</td></tr>
+        <tr><td><code>::view-transition-old(hero-title) 200ms ease-in</code></td><td><code>150ms var(--ease-out)</code></td><td>Nada de ease-in en UI</td></tr>
+        <tr><td><code>.property-skeleton { animation: card-arrive 540ms … }</code></td><td><code>animation: none</code>; sheen sin delay</td><td>Una sola entrada por contenedor</td></tr>
+        <tr><td><code>.property-card { card-arrive 520ms }</code>, translateY 20 + scale .985</td><td>280 ms <code>var(--ease-out)</code>, translateY 8 px, delays 0/40/70 ms solo en las 3 primeras</td><td>Total menor a 350 ms</td></tr>
+        <tr><td>19 reglas <code>.x:hover</code></td><td>dentro de <code>@media (hover:hover) and (pointer:fine)</code></td><td>Sin hover pegado</td></tr>
+        <tr><td><code>.results-link</code>: transition sin transform</td><td>sumar <code>transform 140ms var(--ease-out)</code></td><td>Que el press se anime en vez de saltar</td></tr>
+        <tr><td><code>setError(cause.message)</code></td><td>«No pudimos conectar con Hausy. Tu búsqueda quedó guardada.» con botón «Reintentar»</td><td>Castellano y una acción concreta</td></tr>
+        <tr><td><code>saved</code> local en <code>qualification-panel</code></td><td>derivado de la qualification que se aplica</td><td>Lo que se ve coincide con lo que se aplica</td></tr>
+        <tr><td>«Buscar sin esto» solo pliega</td><td>«Ahora no» pliega; «Guardar y buscar» busca</td><td>El botón hace lo que dice</td></tr>
+        <tr><td><code>answerClarification</code> sin <code>pendingQuery</code></td><td><code>setPendingQuery(original.request)</code> y ocultar la aclaración mientras carga</td><td>Sin burbuja vacía</td></tr>
+        <tr><td>«Contactar» y «Ver publicación» con la misma <code>href</code></td><td>un solo «Ver en Zonaprop ↗»; «Enviar consulta» como primario si es gestionada</td><td>Un CTA claro</td></tr>
+        <tr><td>«---» literal, «#1» como texto plano</td><td><code>/^-{3,}$/</code> → <code>&lt;hr&gt;</code>; «#N» como botón que lleva a la tarjeta</td><td>Conecta la lectura con la evidencia</td></tr>
+        <tr><td><code>&lt;dialog open aria-modal&gt;</code> en el editor de agencia</td><td><code>ref.showModal()</code> + <code>onCancel</code>, y devolver el foco</td><td>Trampa de foco nativa</td></tr>
+        <tr><td><code>html { scroll-behavior:smooth }</code></td><td>sumar <code>scroll-padding-top: var(--header-height)</code></td><td>Foco y anclas no quedan bajo el header</td></tr>
+        <tr><td><code>--glow-x/y</code> heredables en cada pointermove</td><td><code>@property --glow-x { inherits:false }</code>, dentro de <code>(hover:hover)</code></td><td>No recalcula el subárbol</td></tr>
+        <tr><td>Cambio de tema con 82 transiciones</td><td>clase <code>.theme-switching * { transition:none !important }</code> durante 2 rAF</td><td>El tema cambia en un solo frame</td></tr>
+        <tr><td>Diálogo: entrada de 320 ms, salida instantánea</td><td>entrada de 220 ms desde translateY(8px) scale(.98), salida de 150 ms, fade del backdrop (<code>@starting-style</code> + <code>overlay allow-discrete</code>)</td><td>Asimetría correcta: la salida más rápida</td></tr>
+        <tr><td><code>&lt;details&gt;</code> de situación instantáneo</td><td><code>interpolate-size: allow-keywords</code>; <code>::details-content</code> 220 ms ease-out</td><td>Evita el cambio brusco</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="motion">Motion: inventario y veredicto</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Elemento</th><th>Frecuencia</th><th>Hoy</th><th>Veredicto</th></tr></thead>
+      <tbody>
+        <tr><td>Landing → workspace (VT)</td><td>1 por sesión</td><td>716 ms, 22 animaciones</td><td>Bajar a ≤360 ms (ver prototipo)</td></tr>
+        <tr><td>Repregunta (VT <code>turn</code>)</td><td>Decenas por día</td><td>614 ms, 30 animaciones</td><td>Bajar a ≤220 ms o un fade</td></tr>
+        <tr><td>Turno de conversación</td><td>Cada respuesta</td><td><code>rise-in</code> 420 ms, se repite al terminar</td><td>P0</td></tr>
+        <tr><td>Streaming</td><td>Cada respuesta</td><td>Ráfagas a 5 Hz</td><td>Drenar con rAF</td></tr>
+        <tr><td>Tarjetas</td><td>Cada resultado</td><td>520 ms, las 9 animan, incluso las de 4000 px abajo</td><td>280 ms, stagger solo en las 3 primeras</td></tr>
+        <tr><td>Skeletons</td><td>Carga</td><td>Entrada propia de 540 ms con delays</td><td>Quitar</td></tr>
+        <tr><td>Luminary WebGPU</td><td>Siempre</td><td>60 fps en reposo</td><td>Pausar</td></tr>
+        <tr><td>Wordmark</td><td>Cada cruce de scroll</td><td>700 ms</td><td>380 ms</td></tr>
+        <tr><td>Glow en hover</td><td>Decenas por día</td><td>360 ms, sin gate</td><td>180 ms, con gate</td></tr>
+        <tr><td>Diálogos</td><td>Ocasional</td><td>Entrada de 320 ms, salida instantánea</td><td>220 / 150 ms</td></tr>
+        <tr><td><code>&lt;details&gt;</code> situación</td><td>Ocasional</td><td>Sin animación</td><td>220 ms ease-out</td></tr>
+        <tr><td>Funnel de la landing</td><td>Marketing</td><td>Loop cada 1,9 s, con IntersectionObserver</td><td>OK</td></tr>
+        <tr><td>Reduced motion</td><td>—</td><td>Todo a 0,01 ms</td><td>Cumple; mejor dejar fades de opacidad</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="responsive">Responsive</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Vista</th><th>1440</th><th>1024</th><th>768</th><th>390</th><th>320</th></tr></thead>
+      <tbody>
+        <tr><td>Inicio</td><td>✓</td><td>✓</td><td>✓</td><td>Se pierden secciones e inmobiliaria</td><td>Igual; panel de 818 px</td></tr>
+        <tr><td>Búsqueda / resultados</td><td>Título bajo el header</td><td>Conversación apilada con scroll de 420 px</td><td>Márgenes desalineados</td><td>Botón de tema al borde; 15 px</td><td>Header desborda 71 px</td></tr>
+        <tr><td><code>/ingresar</code></td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓ (pestañas de 42 px)</td></tr>
+        <tr><td><code>/inmobiliaria</code> sin sesión</td><td colspan="5">Se muestra como error; botón de 83×24 px</td></tr>
+        <tr><td><code>/inmobiliaria</code> con sesión</td><td>Nombre cortado sin «…»</td><td>✓</td><td>✓</td><td>Editor no modal, inputs de 14,4 px</td><td>Igual</td></tr>
+      </tbody>
+    </table></div>
+    <p>Teclado: el orden de tab en la landing es lógico y el foco se ve en todo. Las pestañas de auth funcionan con flechas. El diálogo de consulta usa <code>showModal</code> (bien); el editor de agencia no lo usa. Contraste: sin fallas reales en ninguno de los dos temas.</p>
+  </section>
+
+  <section>
+    <h2 id="limpieza">Lo que quedó creado durante la auditoría</h2>
+    <ul>
+      <li><b>Una consulta de prueba</b> a «Inmobiliaria Demo» por Gorriti 4800, con nombre «TEST Auditoria (no responder)» y email <code>test-auditoria@example.com</code>.</li>
+      <li><b>Una cuenta de agencia local</b>, en el Postgres <code>hausy-db</code>: <code>audit-responsive-agency@example.test</code>, con el nombre «Inmobiliaria Wiśniewska-Kowalczyk &amp; Asociados Propiedades SRL», largo a propósito para el peor caso. No tiene propiedades.</li>
+      <li><b>Sin cambios en el código del producto.</b> Este informe, sus prototipos y las capturas viven en <code>docs/audits/frontend-2026-11/</code>, sin trackear en git.</li>
+    </ul>
+    <h3>Límites</h3>
+    <ul>
+      <li>Los gestos y el zoom de iOS salen del CSS y de emulación táctil, no de un iPhone real. La hoja con snap points necesita prueba en hardware.</li>
+      <li>Los prototipos corren con datos fijos y no tocan el backend. Los tiempos de streaming están comprimidos (×0,23) con el ritmo de ráfagas real.</li>
+      <li>La animación de salida de los diálogos y el Comparador (<code>subgrid</code>) requieren Chrome o Safari actuales.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>
