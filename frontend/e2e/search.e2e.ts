@@ -750,3 +750,31 @@ test('an empty search opens the listings that do not accept the searcher', async
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(errors).toEqual([]);
 });
+
+test('a price alert says why on focus or tap, and Escape hides it', async ({ page }) => {
+  await page.route('**/api/agent', (route) =>
+    route.fulfill({
+      json: { reply: 'Una opción.', listings: [{ ...listing, price_alert: { below_median_pct: 56 } }] },
+    }),
+  );
+  await openSearch(page);
+  await page.getByRole('textbox').fill('Dos ambientes en Palermo');
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
+  const alert = page.getByRole('button', { name: 'Precio muy bajo para la zona' });
+  const why = page.getByRole('tooltip');
+  await expect(alert).toHaveAccessibleDescription(/^56% menos por m² que avisos parecidos en Palermo\./);
+  await expect(why).toHaveCSS('opacity', '0');
+
+  await alert.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(why).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(why).toHaveCSS('opacity', '0');
+
+  await alert.click();
+  await expect(why).toHaveCSS('opacity', '1');
+  await page.mouse.click(1, 1);
+  await expect(why).toHaveCSS('opacity', '0');
+  await expectNoOverflow(page);
+});

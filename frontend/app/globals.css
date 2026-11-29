@@ -2274,7 +2274,7 @@
     transform 125ms var(--motion-focus);
 }
 
-.price-alert:is([data-open], :has(:focus-visible)) [role='tooltip'] {
+.price-alert:is([data-tip='open'], [data-tip='auto']:has(:focus-visible)) [role='tooltip'] {
   opacity: 1;
   pointer-events: auto;
   transform: none;
@@ -2282,7 +2282,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .price-alert:hover [role='tooltip'] {
+  .price-alert[data-tip='auto']:hover [role='tooltip'] {
     opacity: 1;
     transform: none;
   }
@@ -2295,6 +2295,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .price-alert button:active,
   .price-alert [role='tooltip'] {
     transform: none;
   }

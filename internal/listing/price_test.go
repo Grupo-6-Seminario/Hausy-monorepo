@@ -24,6 +24,15 @@ func congreso() []listing.Listing {
 	return market
 }
 
+// dollarRents is six rents at US$16 per m², in the same barrio.
+func dollarRents() []listing.Listing {
+	var market []listing.Listing
+	for i := range 6 {
+		market = append(market, rental(fmt.Sprintf("usd-%d", i), "USD", 800, 50))
+	}
+	return market
+}
+
 func TestPriceAlerts(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -51,13 +60,16 @@ func TestPriceAlerts(t *testing.T) {
 			url:    "typo",
 		},
 		{
-			name:   "dollar rents compare only with dollar rents",
-			market: append(congreso(), rental("dollars", "USD", 600, 49)),
-			url:    "dollars",
+			// Beside six dollar rents at US$16 per m², a mixed median would
+			// be dollars and $6.000 per m² would not look cheap.
+			name:   "pesos compare only with pesos",
+			market: append(append(congreso(), dollarRents()...), rental("pesos", "ARS", 300000, 50)),
+			url:    "pesos",
+			want:   &listing.PriceAlert{BelowMedianPct: 63},
 		},
 		{
-			name:   "a barrio with too few rents has no median to trust",
-			market: append(congreso()[:3], rental("few", "ARS", 300000, 50)),
+			name:   "a barrio with too few other rents has no median to trust",
+			market: append(congreso()[:4], rental("few", "ARS", 300000, 50)),
 			url:    "few",
 		},
 		{

@@ -12,14 +12,14 @@ type PriceAlert struct {
 	BelowMedianPct int `json:"below_median_pct"`
 }
 
-// A median needs this many comparable listings before it says anything.
+// A median needs this many other comparable listings before it says anything.
 const minComparables = 5
 
 // PriceAlerts flags, keyed by URL, the listings in market whose price per m²
-// is under half the median of comparable ones: same neighborhood, operation
-// and currency, and between half and one and a half times its area, since a
-// large home always asks less per m² than a studio. Under a tenth of the
-// median is a misread price, such as dollars stored as pesos, not an offer.
+// is under half the median of the other comparable ones: same neighborhood,
+// operation and currency, and between half and one and a half times its area,
+// since a large home always asks less per m² than a studio. Under a tenth of
+// the median is a misread price, such as dollars stored as pesos, not an offer.
 func PriceAlerts(market []Listing) map[string]*PriceAlert {
 	type group struct{ neighborhood, operation, currency string }
 	type priced struct {
@@ -40,10 +40,10 @@ func PriceAlerts(market []Listing) map[string]*PriceAlert {
 	}
 	alerts := map[string]*PriceAlert{}
 	for _, homes := range groups {
-		for _, home := range homes {
+		for i, home := range homes {
 			var comparable []float64
-			for _, other := range homes {
-				if other.area >= home.area/2 && other.area <= home.area*1.5 {
+			for j, other := range homes {
+				if j != i && other.area >= home.area/2 && other.area <= home.area*1.5 {
 					comparable = append(comparable, other.perM2)
 				}
 			}

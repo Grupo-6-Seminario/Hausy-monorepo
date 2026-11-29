@@ -270,19 +270,23 @@ function reasonLines(
 }
 
 // The one line a rent far under its barrio adds, in the card's own ink. Why
-// shows on hover or focus, or on a tap where nothing hovers.
+// shows on hover or focus, or on a tap where nothing hovers. Escape hides it
+// however it opened, until the pointer or focus leaves (WCAG 1.4.13).
 function PriceAlert({ pct, barrio }: { pct: number; barrio: string }) {
-  const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState<'auto' | 'open' | 'dismissed'>('auto');
+  const [hovered, setHovered] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const tipID = useId();
+  const rest = () => setTip((was) => (was === 'dismissed' ? 'auto' : was));
 
   useEffect(() => {
-    if (!open) return;
+    if (tip !== 'open' && !hovered) return;
     const outside = (event: PointerEvent) => {
-      if (!(event.target instanceof Node && ref.current?.contains(event.target))) setOpen(false);
+      if (!(event.target instanceof Node && ref.current?.contains(event.target)))
+        setTip('auto');
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') setTip('dismissed');
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
@@ -290,15 +294,27 @@ function PriceAlert({ pct, barrio }: { pct: number; barrio: string }) {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
+  }, [tip, hovered]);
 
   return (
-    <div ref={ref} className="price-alert" data-open={open || undefined}>
+    <div
+      ref={ref}
+      className="price-alert"
+      data-tip={tip}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => {
+        setHovered(false);
+        rest();
+      }}
+    >
       <button
         type="button"
-        aria-expanded={open}
         aria-describedby={tipID}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => setTip((was) => (was === 'open' ? 'auto' : 'open'))}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setTip('dismissed');
+        }}
+        onBlur={rest}
       >
         <CircleAlert aria-hidden="true" />
         Precio muy bajo para la zona

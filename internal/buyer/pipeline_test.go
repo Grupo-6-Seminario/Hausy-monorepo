@@ -658,3 +658,25 @@ func TestASearchFlagsARentFarUnderItsBarrio(t *testing.T) {
 		t.Fatalf("want only cheap flagged 63%% under $16.000 per m², got %v", alerts)
 	}
 }
+
+// marketDown fails the barrio-wide read, which has no price ceiling.
+type marketDown struct{ stock }
+
+func (f marketDown) Candidates(ctx context.Context, q search.Query) ([]eligibility.Candidate, error) {
+	if q.MaxPrice == nil {
+		return nil, errors.New("market read failed")
+	}
+	return f.stock.Candidates(ctx, q)
+}
+
+// The alert is optional: when the market cannot be read the search still
+// answers, only without alerts.
+func TestASearchAnswersWithoutAlertsWhenTheMarketCannotBeRead(t *testing.T) {
+	plan := palermoPlan("relevance")
+	plan.Branches[0].Currency, plan.Branches[0].MaxPrice = "ARS", new(900000.0)
+	agent := buyer.NewAgent(&fakePlanner{plans: []intake.Plan{plan}}, marketDown{manyInPalermo(6)}, &fakeWriter{})
+	resp := turn(t, agent, "Alquiler en Palermo hasta 900 mil", eligibility.Qualification{"guarantee": {"propietaria"}})
+	if len(resp.Listings) != 6 || resp.Listings[0].PriceAlert != nil {
+		t.Fatalf("want 6 listings without alerts, got %d", len(resp.Listings))
+	}
+}

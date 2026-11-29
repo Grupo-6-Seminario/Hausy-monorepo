@@ -430,6 +430,7 @@ func (a *DefaultAgent) questionImpact(ctx context.Context, plan intake.Plan, dec
 	}
 	preview := *a.pipeline
 	preview.inventory = boundedInventory{a.pipeline.inventory}
+	preview.previewing = true
 	preview.matcher = nil
 	// A parsed attribute vocabulary alone does not imply that the current
 	// inventory carries this fact. No searchable data means no honest question.
