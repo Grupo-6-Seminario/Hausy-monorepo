@@ -49,6 +49,11 @@ const probeScript = `() => {
 			.map(s => { try { const d = JSON.parse(s.textContent); return d.image || (d['@graph'] || []).map(g => g.image).filter(Boolean); } catch { return null; } })
 			.filter(Boolean),
 		listingLinks: Array.from(document.querySelectorAll('a[href*="/propiedades/clasificado/"]'), a => a.href).slice(0, 5),
+		// Where the advertiser's microsite is, and what any page says in words:
+		// a microsite's listing count and seniority are prose, not anchors.
+		publisherLinks: Array.from(document.querySelectorAll('#reactPublisherData a, [data-qa^="linkMicrositio"]'), a => ({ text: a.innerText.trim(), href: a.href })),
+		micrositePaths: Array.from(new Set(document.documentElement.innerHTML.match(/\/inmobiliarias\/[^"'\s<>\\]+/g) || [])).slice(0, 5),
+		bodyText: document.body.innerText.replace(/\n{2,}/g, '\n').slice(0, 4000),
 	};
 }`
 
