@@ -14,6 +14,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -394,20 +395,28 @@ func loadAdvertisers(ctx context.Context, store *postgres.Store, path string) er
 		return err
 	}
 	defer input.Close()
+	// A malformed line is counted and skipped, as the other loaders do, so one
+	// bad row does not stop a deploy.
 	var profiles []postgres.AdvertiserProfile
-	decoder := json.NewDecoder(input)
-	for decoder.More() {
+	failed := 0
+	scanner := bufio.NewScanner(input)
+	for line := 1; scanner.Scan(); line++ {
 		var profile postgres.AdvertiserProfile
-		if err := decoder.Decode(&profile); err != nil {
-			return fmt.Errorf("advertisers: %s: %w", path, err)
+		if err := json.Unmarshal(scanner.Bytes(), &profile); err != nil || profile.Agency == "" {
+			failed++
+			log.Printf("  advertisers: %s line %d: unreadable", path, line)
+			continue
 		}
 		profiles = append(profiles, profile)
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("advertisers: %s: %w", path, err)
 	}
 	saved, err := store.SaveAdvertiserProfiles(ctx, profiles)
 	if err != nil {
 		return err
 	}
-	log.Printf("advertisers: saved %d of %d profiles", saved, len(profiles))
+	log.Printf("advertisers: saved %d of %d profiles, failed %d", saved, len(profiles), failed)
 	return nil
 }
 

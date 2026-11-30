@@ -107,6 +107,12 @@ func scrapeAdvertisers(catalogPath, outPath string) error {
 			fmt.Printf("[%d/%d] %s: %v\n", i+1, len(order), agency, err)
 			continue
 		}
+		// A row read nothing from is left out so the next run retries it.
+		if advertiser.ActiveListings == 0 && !advertiser.NoProfile {
+			failures++
+			fmt.Printf("[%d/%d] %s: nothing read from %q\n", i+1, len(order), agency, advertiser.Microsite)
+			continue
+		}
 		advertiser.ScrapedAt = time.Now().UTC()
 		if err := encoder.Encode(advertiser); err != nil {
 			return err

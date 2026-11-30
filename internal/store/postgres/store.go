@@ -190,7 +190,9 @@ func upsertAgency(ctx context.Context, tx pgx.Tx, name string) (*int64, error) {
 	return &id, nil
 }
 
-// listingColumns are a listing's own columns, read with listingTargets.
+// listingColumns are a listing's own columns, read with listingTargets. A
+// listing an agency manages in Hausy is not the portal's, so it takes no
+// advertiser profile even when a scraped agency shares its name.
 const listingColumns = `l.source, l.url, l.neighborhood, COALESCE(a.name, ''), COALESCE(l.address, ''),
        l.description, COALESCE(l.operation, ''),
        l.price_amount, COALESCE(l.price_currency, ''),
@@ -199,9 +201,9 @@ const listingColumns = `l.source, l.url, l.neighborhood, COALESCE(a.name, ''), C
        l.parking_spaces, l.age_years, COALESCE(l.floor, ''),
        l.scraped_at, l.parsed_at, COALESCE(l.parser_model, ''), l.id,
        l.owner_user_id IS NOT NULL, COALESCE(l.image_url, ''),
-       (SELECT p.active_listings FROM advertiser_profiles p WHERE p.agency_id = l.agency_id),
-       (SELECT p.publishes_since FROM advertiser_profiles p WHERE p.agency_id = l.agency_id),
-       COALESCE((SELECT p.no_profile FROM advertiser_profiles p WHERE p.agency_id = l.agency_id), false)`
+       (SELECT p.active_listings FROM advertiser_profiles p WHERE p.agency_id = l.agency_id AND l.owner_user_id IS NULL),
+       (SELECT p.publishes_since FROM advertiser_profiles p WHERE p.agency_id = l.agency_id AND l.owner_user_id IS NULL),
+       COALESCE((SELECT p.no_profile FROM advertiser_profiles p WHERE p.agency_id = l.agency_id AND l.owner_user_id IS NULL), false)`
 
 const selectListing = `
 SELECT ` + listingColumns + `

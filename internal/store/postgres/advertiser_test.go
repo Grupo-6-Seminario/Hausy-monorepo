@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/agency"
+	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/auth"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/listing"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/quality"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/search"
@@ -56,5 +58,30 @@ func TestCandidatesCarryTheAdvertisersProfile(t *testing.T) {
 	}
 	if unread.AdvertiserNoProfile || unread.AdvertiserListings != nil || unread.AdvertiserSince != nil {
 		t.Errorf("unread: want nothing, got %v %v %v", unread.AdvertiserListings, unread.AdvertiserSince, unread.AdvertiserNoProfile)
+	}
+}
+
+// A listing an agency manages in Hausy is not the portal's, so a scraped
+// agency of the same name lends it no record.
+func TestAManagedListingCarriesNoPortalProfile(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	realtor, err := auth.NewLocal(store).SignUp(ctx, auth.Registration{Email: uniqueEmail(), Password: "alquileres-caba", Name: "Yacoub", Role: auth.RoleRealtor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := store.Add(ctx, agency.Owner{ID: realtor.ID, Name: realtor.Name}, postgresAgencyPropertyInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveAdvertiserProfiles(ctx, []postgres.AdvertiserProfile{{Agency: "Yacoub", ActiveListings: 15182, PublishesSince: 2012, ScrapedAt: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Candidates(ctx, search.Query{Neighborhoods: []string{created.Neighborhood}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].Listing.Managed || got[0].Listing.AdvertiserListings != nil || got[0].Listing.AdvertiserSince != nil {
+		t.Fatalf("want the managed listing without a portal record, got %+v", got)
 	}
 }
