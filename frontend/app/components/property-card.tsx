@@ -1,7 +1,7 @@
 'use client';
 
-import { ArrowUpRight, Check, CircleAlert, House } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { ArrowUpRight, Check, CircleAlert, House, MessageCircleQuestion } from 'lucide-react';
+import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
 
 import { recordContactIntent, stableListingID } from '@/lib/contact-intent';
 import type { EligibilityFact } from '@/lib/eligibility-facts';
@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 
 import { InquiryDialog } from './inquiry-dialog';
+import { ListingQuestion, ListingQuestions, suggestedQuestions } from './listing-question';
 import { yesPhrases } from './qualification-panel';
 
 // What the searcher declared and the catalog that names it: the card's
@@ -337,6 +338,24 @@ function CardAlert({ label, reason }: { label: string; reason: string }) {
   );
 }
 
+// An agency publishes its own listings in Hausy (source "agency").
+function portalName(source: string): string {
+  if (source === 'agency') return 'Hausy';
+  return source ? source.charAt(0).toUpperCase() + source.slice(1) : 'ZonaProp';
+}
+
+// The card's way to the advertiser, as its main action names it: an inquiry
+// where the agency takes them in Hausy, otherwise the publication. An answer
+// about the card offers the same action, through the card's own control
+// (marked data-contact), so it is recorded the same way.
+export function contactLabel(listing: Listing): string {
+  const id = stableListingID(listing);
+  if (listing.managed && id && listing.eligibility?.state !== 'ineligible') {
+    return inquiredThisVisit.has(id) ? 'Ver aviso' : 'Consultar';
+  }
+  return `Ver en ${portalName(listing.source)}`;
+}
+
 export function PropertyCard({
   listing,
   className,
@@ -404,6 +423,15 @@ export function PropertyCard({
     () => (listingID ? inquiredThisVisit.has(listingID) : false),
   );
   const actionsRef = useRef<HTMLDivElement>(null);
+  // Asking Hausy about this card, where the conversation answers.
+  const questions = useContext(ListingQuestions);
+  const [asking, setAsking] = useState(false);
+  const askRef = useRef<HTMLButtonElement>(null);
+  const questionID = useId();
+  const closeQuestion = () => {
+    setAsking(false);
+    askRef.current?.focus();
+  };
   // A photo the CDN no longer serves falls back to the placeholder.
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const showPhoto = Boolean(image) && failedImage !== image;
@@ -426,13 +454,7 @@ export function PropertyCard({
 
   const hasExpenses = expenses?.amount != null;
   const isRental = operation.toLowerCase().includes('alquiler');
-  // An agency publishes its own listings in Hausy (source "agency").
-  const sourceName =
-    source === 'agency'
-      ? 'Hausy'
-      : source
-        ? source.charAt(0).toUpperCase() + source.slice(1)
-        : 'ZonaProp';
+  const sourceName = portalName(source);
   const metrics = [
     rooms != null ? `${rooms} amb` : null,
     bedrooms != null ? `${bedrooms} dorm` : null,
@@ -479,6 +501,8 @@ export function PropertyCard({
   return (
     <article
       id={rank != null ? `propiedad-${rank}` : undefined}
+      // The rank moves when the list changes; an answer finds its card by id.
+      data-listing={listingID}
       className={cn('property-card', className)}
       data-state={eligibility?.state}
     >
@@ -611,9 +635,23 @@ export function PropertyCard({
             .join(' · ')}
         </span>
         <div ref={actionsRef} className="property-card-actions">
+          {questions && listingID ? (
+            <button
+              ref={askRef}
+              type="button"
+              className="listing-ask"
+              aria-expanded={asking}
+              aria-controls={questionID}
+              onClick={() => setAsking((open) => !open)}
+            >
+              <MessageCircleQuestion aria-hidden="true" />
+              Preguntar{' '}
+              <span className="sr-only">sobre {street}</span>
+            </button>
+          ) : null}
           {takesInquiries ? (
             <>
-              <a className="listing-link" {...publication}>
+              <a className="listing-link" data-contact={inquired ? '' : undefined} {...publication}>
                 Ver aviso
               </a>
               {inquired ? (
@@ -625,6 +663,7 @@ export function PropertyCard({
                 <button
                   type="button"
                   className="listing-inquiry"
+                  data-contact=""
                   onClick={() => setInquiryOpen(true)}
                 >
                   Consultar
@@ -632,7 +671,7 @@ export function PropertyCard({
               )}
             </>
           ) : (
-            <a className="listing-contact" {...publication}>
+            <a className="listing-contact" data-contact="" {...publication}>
               Ver en {sourceName}
               {/* An icon: iOS draws the "↗" character as an emoji. */}
               <ArrowUpRight aria-hidden="true" />
@@ -649,6 +688,22 @@ export function PropertyCard({
             : ''}
         </p>
       </footer>
+      {questions && listingID ? (
+        <ListingQuestion
+          id={questionID}
+          open={asking}
+          street={street}
+          suggestions={suggestedQuestions(listing, situation?.declared)}
+          busy={questions.busy}
+          answer={questions.answers.get(listingID)}
+          onAsk={(question) => {
+            closeQuestion();
+            questions.ask(listing, question, street);
+          }}
+          onClose={closeQuestion}
+          onShowAnswer={() => questions.showAnswer(listingID)}
+        />
+      ) : null}
       {inquiryOpen && listingID ? (
         <InquiryDialog
           listingId={listingID}

@@ -48,6 +48,9 @@ export default defineConfig({
         // nothing reaches the AI Gateway.
         HAUSY_PLANNER: '',
         AI_GATEWAY_API_KEY: '',
+        // Every journey searches from one address; the per-client limit
+        // would stop the suite, not a person.
+        HAUSY_RATE_LIMIT: 'off',
       },
     },
     {

@@ -137,20 +137,21 @@ export function ConversationSheet({
       }
       points.current = { full: 0, half, peek };
       panel.style.paddingBottom = `${dockBox.offsetHeight}px`;
-      // The last card stays above the peek. A frame later: resizing the page
-      // inside an observer's report would loop the page's other observers.
+      // The last card stays above the peek, and a resized sheet settles on
+      // its snap again. A frame later: settling resizes the chat, and
+      // resizing inside an observer's report would loop the observers.
+      const resettle = entered;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() =>
-        shell?.style.setProperty('--sheet-peek', `${peekHeight}px`),
-      );
+      frame = requestAnimationFrame(() => {
+        shell?.style.setProperty('--sheet-peek', `${peekHeight}px`);
+        if (resettle && !drag.current?.active) settle(snapRef.current, 0);
+      });
       if (!entered) {
         // It rises into place from below the screen the first time.
         entered = true;
         write(height);
         void panel.offsetHeight;
         settle(snapRef.current);
-      } else if (!drag.current?.active) {
-        settle(snapRef.current, 0);
       }
     };
     measure();

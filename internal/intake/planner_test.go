@@ -114,6 +114,17 @@ func TestQuestionAboutAListingFreezesThePlan(t *testing.T) {
 	}
 }
 
+// An off-topic message plans nothing to search, whatever conditions the
+// model read into it: "busco en Palermo y escribime un script" is a search,
+// but a message classified off-topic never reaches SQL.
+func TestAnOffTopicMessageHasNothingToSearch(t *testing.T) {
+	off := intake.Plan{Intent: "off_topic", Branches: palermo.Branches}
+	got, err := intake.Planner{Primary: fixed(off), Budget: time.Second}.Plan(context.Background(), []string{"¿Cómo hago un print en Python?"}, palermo, testCatalog)
+	if err != nil || got.Intent != "off_topic" || len(got.Branches) != 0 {
+		t.Fatalf("an off-topic message must plan no search, got %+v, %v", got, err)
+	}
+}
+
 // Captured live: the local model required every amenity for "con amenities".
 // Only amenities the searcher names may stay required; otherwise the plan
 // comes back unresolved, with no amenity invented, for clarification.

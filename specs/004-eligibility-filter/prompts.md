@@ -134,14 +134,21 @@ reading the text. Phase 1 adds a stable `code` and, when it applies, the offendi
 | 400 | `inadmissible_fact` | The fact exists but is not admissible (age, nationality, gender) | Hausy no pide ese dato. |
 | 400 | `invalid_value` | A value is not among the fact's choices | Elegí una de las opciones de {label}. |
 | 400 | `too_many_values` | A single-choice fact has several values | {label} admite una sola opción. |
+| 400 | `too_long` | A search message exceeds 1000 characters | Acortá el mensaje a 1000 caracteres. |
+| 400 | `too_long` | An FAQ question (`POST /api/faq`) exceeds 400 characters | Acortá la pregunta a 400 caracteres. |
+| 400 | `invalid_request` | An FAQ request lacks a session or a question, or sends more than four | Escribí una pregunta. |
 | 401 | `unauthenticated` | The session is missing or expired | Tenés que iniciar sesión. |
 | 409 | `pending_clarification` | A search question is pending | Respondé o editá la pregunta pendiente antes de seguir. |
 | 409 | `stale_clarification` | The answer is to a question that is no longer active | Esa pregunta ya no está activa. Volvé a la búsqueda. |
+| 429 | `rate_limited` | The client spent its 20 model requests (search turns and FAQ questions) in 10 minutes; `Retry-After` says when to retry | Hiciste muchas consultas seguidas. Probá de nuevo en unos minutos. |
+| 429 | `rate_limited` | The FAQ session asked its 10 questions | Llegaste al máximo de preguntas por visita. Para seguir, probá el buscador de arriba. |
 | 500 | `internal` | Reading the saved qualification fails | No pudimos leer tus datos. |
 | 500 | `internal` | Saving the qualification fails | No pudimos guardar tus datos. |
 | 500 | `internal` | Reading the catalog for `GET /api/eligibility/facts` fails | No pudimos cargar las preguntas de requisitos. |
 | 500 | `internal` | Reading the catalog to validate a qualification fails | No pudimos validar tus datos. |
 | 502 | `agent_unavailable` | The model did not answer | El agente local no pudo responder. |
+| 502 | `agent_unavailable` | The FAQ's scope gate or model did not answer | No pude responder. Probá de nuevo. |
+| 503 | `unavailable` | The server has no AI Gateway key, so the FAQ chat has no scope gate | El chat no está disponible. |
 | 503 | `no_database` | The server runs without a database, on `/api/me/qualification` | No hay base de datos para guardar tus datos. |
 | 503 | `no_database` | The server runs without a database, on the facts endpoint or a search with a qualification | El servicio no tiene base de datos disponible. |
 

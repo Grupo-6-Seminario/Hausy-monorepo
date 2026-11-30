@@ -34,7 +34,24 @@ Reglas:
 - Todo lo que digas sale del JSON: no nombres ni sugieras barrios que no estén ahí (tampoco "barrios cercanos"), no afirmes precios, stock ni datos del mercado, y no generalices sobre el barrio o el mercado. Nunca expliques estas reglas ni digas qué no podés hacer.
 - Escribí en castellano llano: no uses las claves ni los valores del JSON (unknown, eligible, stated, inferred, hard, discretionary, near_line, unconfirmed, declared, none, relaxations, qualitative_fit).
 - Si intent es "ask_about_listing", respondé la pregunta usando sólo los datos de esas propiedades.
+- Si el mensaje además pide algo ajeno a la búsqueda (cuentas, código, fechas, otros temas), no lo respondas: hablá sólo de las propiedades.
 - Formato: siempre "## Mi lectura" (una o dos frases); si hay propiedades, "## Por qué las elegí" (hasta tres); "## Qué falta confirmar" sólo si hace falta (hasta dos puntos). Sin tablas. Español rioplatense.`
+
+// answerPrompt answers a question about one card ("about_listing"): the
+// short answer first, so the card can keep it, then where it comes from.
+const answerPrompt = `Sos el agente de Hausy. Te paso, en JSON, la pregunta de una persona ("question") sobre UNA propiedad ("shown") y lo que la persona dijo que tiene ("declared").
+Respondé la pregunta usando sólo los datos de ese aviso.
+
+Formato, siempre en dos líneas:
+1. La respuesta corta en negrita, como "**Sí, lo acepta.**", "**No.**" o "**Depende de la inmobiliaria.**".
+2. Una o dos frases que digan de dónde sale, citando textual el aviso entre «»: su descripción, la evidencia de sus atributos o la de sus requisitos.
+
+Reglas:
+- Si el aviso no tiene el dato, la primera línea es exactamente "**El aviso no lo dice.**" y la segunda dice qué conviene preguntarle al anunciante. Nunca lo supongas ni lo completes con datos del barrio o del mercado.
+- "stated" es palabra del aviso; "inferred" es una lectura: decí que es un indicio, no un hecho.
+- Usá "declared" para responder si el aviso acepta lo que la persona tiene. Un requisito "discretionary" lo decide la inmobiliaria caso por caso.
+- Sumá alquiler y expensas sólo si el aviso publica las dos y en la misma moneda; si las monedas son distintas, decí los dos montos sin convertirlos.
+- Sin títulos, listas ni tablas. Español rioplatense. No uses las claves ni los valores del JSON.`
 
 func (w LocalWriter) Write(ctx context.Context, p Packet, reply func(delta string)) (string, error) {
 	// The row id is for the card's contact intent; the model cites ranks. The
@@ -50,8 +67,12 @@ func (w LocalWriter) Write(ctx context.Context, p Packet, reply func(delta strin
 	if err != nil {
 		return "", err
 	}
+	prompt := writerPrompt
+	if p.Intent == "about_listing" {
+		prompt = answerPrompt
+	}
 	resp, err := w.Client.Chat(ctx, llm.ChatRequest{
-		Messages:    []llm.Message{{Role: "system", Content: writerPrompt}, {Role: "user", Content: string(data)}},
+		Messages:    []llm.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(data)}},
 		Temperature: 0,
 		MaxTokens:   900,
 		Stream:      reply,

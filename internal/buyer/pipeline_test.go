@@ -460,6 +460,41 @@ func TestATurnWithNothingToSearchKeepsWhatEligibilityHid(t *testing.T) {
 	}
 }
 
+// An off-topic message ("¿Cómo hago un print en Python?") never reaches the
+// writer: the reply is fixed text, the screen stays as it was, and the turn
+// leaves nothing in the conversation the planner reads next.
+func TestAnOffTopicMessageGetsTheFixedReplyWithoutTheWriter(t *testing.T) {
+	planner := &fakePlanner{plans: []intake.Plan{palermoPlan("relevance"), {Intent: "off_topic"}, palermoPlan("price_asc")}}
+	writer := &fakeWriter{}
+	agent := buyer.NewAgent(planner, fourStates(), writer)
+	first := turn(t, agent, "Alquiler en Palermo", nil)
+	var streamed []string
+	second, err := agent.HandleMessage(context.Background(), "s", "¿Cómo hago un print en Python?", nil, buyer.Events{
+		Results: func(r buyer.TurnResponse) { streamed = append(streamed, fmt.Sprintf("results:%d", len(r.Listings))) },
+		Reply:   func(d string) { streamed = append(streamed, d) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.packets) != 1 {
+		t.Fatalf("the writer must not see an off-topic message, got %d calls", len(writer.packets))
+	}
+	if second.Reply != buyer.OffTopicReply {
+		t.Fatalf("want the fixed reply, got %q", second.Reply)
+	}
+	if len(second.Listings) != len(first.Listings) || !slices.Equal(second.Requirements, first.Requirements) {
+		t.Fatalf("the screen must stay as it was: listings %d→%d, requirements %v→%v",
+			len(first.Listings), len(second.Listings), first.Requirements, second.Requirements)
+	}
+	if want := []string{fmt.Sprintf("results:%d", len(first.Listings)), buyer.OffTopicReply}; !slices.Equal(streamed, want) {
+		t.Fatalf("streamed %q, want %q", streamed, want)
+	}
+	turn(t, agent, "Ordená por precio", nil)
+	if last := planner.turns[len(planner.turns)-1]; !slices.Equal(last, []string{"Alquiler en Palermo", "Ordená por precio"}) {
+		t.Fatalf("the off-topic message must not stay in the conversation, planner read %q", last)
+	}
+}
+
 // Spec 009: when nothing is left to show, the turn carries the listings the
 // searcher does not qualify for, fewest unmet requirements first, at most
 // ten; the streamed results carry them too.

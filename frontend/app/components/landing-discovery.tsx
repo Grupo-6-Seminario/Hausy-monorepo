@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useRef } from 'react';
 import { useEligibilityFacts } from '@/lib/eligibility-facts';
 import type { Listing } from '@/lib/types';
 
+import { LandingFaq } from './landing-faq';
 import { PropertyCard } from './property-card';
 import './landing-discovery.css';
 
@@ -226,7 +227,8 @@ function LandingExample() {
   );
 }
 
-export function LandingDiscovery() {
+// onSearch puts a question from the FAQ chat in the landing's composer.
+export function LandingDiscovery({ onSearch }: { onSearch: (text: string) => void }) {
   return (
     <div className="landing-discovery">
       <section
@@ -243,8 +245,8 @@ export function LandingDiscovery() {
           <li>
             <h3>Declarás tu situación</h3>
             <p>
-              Garantía e ingresos por rangos, si querés. Queda en tu dispositivo
-              y ninguna inmobiliaria la ve hasta que consultás
+              Garantía e ingresos por rangos, si querés. Solo se usa para ver qué
+              avisos podés alquilar y ninguna inmobiliaria la ve hasta que consultás
             </p>
           </li>
           <li>
@@ -255,6 +257,8 @@ export function LandingDiscovery() {
       </section>
 
       <LandingExample />
+
+      <LandingFaq onSearch={onSearch} />
 
       <footer className="landing-section landing-footer">
         <p>

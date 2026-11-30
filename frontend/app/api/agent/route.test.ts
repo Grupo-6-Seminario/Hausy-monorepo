@@ -70,6 +70,22 @@ describe('POST /api/agent', () => {
     await expect(response.text()).resolves.toBe(stream);
   });
 
+  it('forwards the client address so the backend can rate-limit per visitor', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ reply: 'ok' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await POST(
+      new Request('http://localhost/api/agent', {
+        method: 'POST',
+        body: '{"message":"Palermo"}',
+        headers: { 'X-Forwarded-For': '203.0.113.7' },
+      }),
+    );
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(new Headers(init.headers).get('X-Forwarded-For')).toBe('203.0.113.7');
+  });
+
   it('passes the backend request ID to the browser', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response('{"reply":"ok"}', {

@@ -16,15 +16,19 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const body = await request.text();
+  // Accept carries the browser's choice of a streamed (NDJSON) or whole reply;
+  // the client address lets the backend rate-limit per visitor.
+  const backendHeaders = new Headers({
+    'Content-Type': 'application/json',
+    Accept: request.headers.get('Accept') ?? 'application/json',
+  });
+  const forwardedFor = request.headers.get('X-Forwarded-For');
+  if (forwardedFor) backendHeaders.set('X-Forwarded-For', forwardedFor);
 
   try {
     const response = await fetch(`${backendURL}/api/messages`, {
       method: 'POST',
-      // Accept carries the browser's choice of a streamed (NDJSON) or whole reply.
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: request.headers.get('Accept') ?? 'application/json',
-      },
+      headers: backendHeaders,
       body,
       signal: AbortSignal.timeout(65_000),
     });
