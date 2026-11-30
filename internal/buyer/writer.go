@@ -38,11 +38,13 @@ Reglas:
 
 func (w LocalWriter) Write(ctx context.Context, p Packet, reply func(delta string)) (string, error) {
 	// The row id is for the card's contact intent; the model cites ranks. The
-	// price alert is the card's too: the reply never judges a listing's price.
+	// trust signals are the card's too: the reply never judges a listing's
+	// price or vouches for who publishes it.
 	p.Shown = slices.Clone(p.Shown)
 	for i := range p.Shown {
 		p.Shown[i].ID = 0
 		p.Shown[i].PriceAlert = nil
+		p.Shown[i].AdvertiserListings, p.Shown[i].AdvertiserSince, p.Shown[i].AdvertiserNoProfile = nil, nil, false
 	}
 	data, err := json.Marshal(p)
 	if err != nil {

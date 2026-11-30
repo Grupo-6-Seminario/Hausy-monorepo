@@ -269,10 +269,21 @@ function reasonLines(
   return [...new Set(lines)];
 }
 
-// The one line a rent far under its barrio adds, in the card's own ink. Why
-// shows on hover or focus, or on a tap where nothing hovers. Escape hides it
-// however it opened, until the pointer or focus leaves (WCAG 1.4.13).
-function PriceAlert({ pct, barrio }: { pct: number; barrio: string }) {
+// The advertiser's record on the portal, as the footer names it after its
+// name: "15.182 avisos · desde 2012".
+function advertiserRecord(listings?: number, since?: number): string[] {
+  return [
+    listings != null
+      ? `${new Intl.NumberFormat('es-AR').format(listings)} ${listings === 1 ? 'aviso' : 'avisos'}`
+      : null,
+    since != null ? `desde ${since}` : null,
+  ].filter((part) => part !== null);
+}
+
+// One line a trust signal adds, in the card's own ink. Why shows on hover or
+// focus, or on a tap where nothing hovers. Escape hides it however it
+// opened, until the pointer or focus leaves (WCAG 1.4.13).
+function CardAlert({ label, reason }: { label: string; reason: string }) {
   const [tip, setTip] = useState<'auto' | 'open' | 'dismissed'>('auto');
   const [hovered, setHovered] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -317,11 +328,10 @@ function PriceAlert({ pct, barrio }: { pct: number; barrio: string }) {
         onBlur={rest}
       >
         <CircleAlert aria-hidden="true" />
-        Precio muy bajo para la zona
+        {label}
       </button>
       <span role="tooltip" id={tipID}>
-        {pct}% menos por m² que avisos parecidos en {barrio}. No pagues seña
-        sin ver la propiedad.
+        {reason}
       </span>
     </div>
   );
@@ -353,6 +363,9 @@ export function PropertyCard({
     qualitative_fit,
     image,
     price_alert,
+    advertiser_listings,
+    advertiser_since,
+    advertiser_no_profile,
   } = listing;
   const barrio = requirementLabel({ type: 'neighborhood', value: neighborhood });
   const { street, place } = splitAddress(address, barrio);
@@ -516,7 +529,16 @@ export function PropertyCard({
         <p className="property-metrics">{metrics.join(' · ')}</p>
       ) : null}
       {price_alert ? (
-        <PriceAlert pct={price_alert.below_median_pct} barrio={barrio} />
+        <CardAlert
+          label="Precio muy bajo para la zona"
+          reason={`${price_alert.below_median_pct}% menos por m² que avisos parecidos en ${barrio}. No pagues seña sin ver la propiedad.`}
+        />
+      ) : null}
+      {advertiser_no_profile ? (
+        <CardAlert
+          label="Particular sin perfil en Zonaprop"
+          reason="Zonaprop no muestra su historial. No pagues seña sin ver la propiedad."
+        />
       ) : null}
 
       {eligibility && !qualifies ? (
@@ -584,7 +606,9 @@ export function PropertyCard({
 
       <footer className="property-card-footer">
         <span className="listing-source-name" title={agency}>
-          {[sourceName, agency].filter(Boolean).join(' · ')}
+          {[sourceName, agency, ...advertiserRecord(advertiser_listings, advertiser_since)]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
         <div ref={actionsRef} className="property-card-actions">
           {takesInquiries ? (

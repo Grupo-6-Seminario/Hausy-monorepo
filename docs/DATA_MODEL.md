@@ -25,6 +25,26 @@ to weigh, never as ground truth.
 Names are not normalized. The same firm may appear under spelling variants;
 deduplication is deliberately not attempted yet.
 
+### `advertiser_profiles` — what the portal says about an agency
+
+One row per agency, read from its ZonaProp microsite by the scraper's
+`-advertisers` mode into `data/advertisers.jsonl` and restored by `load`. An
+agency without a row was never read.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `agency_id` | bigint | no | PK, FK → `agencies.id` |
+| `microsite` | text | yes | the agency's page on the portal |
+| `active_listings` | integer | yes | listings it has active across the portal, not only in this catalog |
+| `publishes_since` | integer | yes | the year the microsite says it started publishing |
+| `plan`, `level`, `ratings` | text, integer, integer | yes | the portal's plan name ("Premier"), level and rating count, when shown |
+| `no_profile` | boolean | no | the listing links a microsite the portal does not serve, as for a private owner |
+| `scraped_at` | timestamptz | no | when the microsite was read |
+
+The result card shows the record beside the agency's name and flags an agency
+with no profile. Neither affects ranking or eligibility, and the writer never
+sees them.
+
 ### `listings` — one property
 
 | Column | Type | Null | Notes |

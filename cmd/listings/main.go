@@ -16,6 +16,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -63,7 +65,7 @@ func usage() {
 
   parse  -in <scraped.jsonl> -out <parsed.jsonl>   extract attributes with the local model
   eligibility -in <parsed.jsonl> -out <eligibility.jsonl>   extract eligibility rules with Jev
-  load   -in <parsed.jsonl>                        load parsed listings and committed reviews into Postgres
+  load   -in <parsed.jsonl>                        load parsed listings, committed reviews and advertiser profiles into Postgres
   audit  -database <postgres URI> -out <quality.jsonl>  review stored listings and write a snapshot
   snapshot -database <postgres URI> -out <quality.jsonl>  export completed reviews without model calls
 `)
@@ -304,6 +306,7 @@ func runLoad(args []string) error {
 	in := flags.String("in", "data/listings.parsed.jsonl", "parsed JSONL to read")
 	eligibilityIn := flags.String("eligibility", "data/listings.eligibility.jsonl", "eligibility JSONL to read; skipped if absent")
 	qualityIn := flags.String("quality", "data/listings.quality.jsonl", "quality review JSONL to read; skipped if absent")
+	advertisersIn := flags.String("advertisers", "data/advertisers.jsonl", "advertiser profile JSONL to read; skipped if absent")
 	uri := flags.String("database", envOrDefault("DATABASE_URI", "postgresql://hausy:hausy@localhost:5432/hausy"), "Postgres URI")
 	fresh := flags.Bool("fresh", false, "empty the listing tables before loading")
 	if err := flags.Parse(args); err != nil {
@@ -371,8 +374,40 @@ func runLoad(args []string) error {
 	} else {
 		log.Printf("quality: %s not found; new listings stay pending", *qualityIn)
 	}
+	if err := loadAdvertisers(ctx, store, *advertisersIn); err != nil {
+		return err
+	}
 	log.Printf("database now holds %d listings across %d agencies", total, agencies)
 	reportErrors(report)
+	return nil
+}
+
+// loadAdvertisers saves the scraper's advertiser profiles for the agencies the
+// catalog holds. A missing file leaves every listing without one.
+func loadAdvertisers(ctx context.Context, store *postgres.Store, path string) error {
+	input, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		log.Printf("advertisers: %s not found; listings carry no advertiser profile", path)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	var profiles []postgres.AdvertiserProfile
+	decoder := json.NewDecoder(input)
+	for decoder.More() {
+		var profile postgres.AdvertiserProfile
+		if err := decoder.Decode(&profile); err != nil {
+			return fmt.Errorf("advertisers: %s: %w", path, err)
+		}
+		profiles = append(profiles, profile)
+	}
+	saved, err := store.SaveAdvertiserProfiles(ctx, profiles)
+	if err != nil {
+		return err
+	}
+	log.Printf("advertisers: saved %d of %d profiles", saved, len(profiles))
 	return nil
 }
 
