@@ -569,7 +569,15 @@ func main() {
 	probeURL := flag.String("probe", "", "dump one listing page's structure to probe.json and exit")
 	limit := flag.Int("limit", propertiesPerNeighborhood, "listings to scrape per neighborhood")
 	out := flag.String("out", outputFile, "path to write the scraped JSONL to")
+	advertisers := flag.Bool("advertisers", false, "read each catalog advertiser's microsite into "+advertisersFile+" and exit")
 	flag.Parse()
+
+	if *advertisers {
+		if err := scrapeAdvertisers(outputFile, advertisersFile); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	perNeighborhood = *limit
 	outputPath = *out
