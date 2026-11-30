@@ -833,6 +833,10 @@ test('a question about one card answers in the conversation and leads back to th
   page.on('console', (message) => {
     if (message.text().startsWith('window error')) errors.push(message.text());
   });
+  // The situation chips are the sheet's .criteria the answer hides.
+  await page.route('**/api/eligibility/facts', (route) =>
+    route.fulfill({ json: { facts: factsFixture } }),
+  );
   const bodies: { listing_id?: string; message?: string }[] = [];
   await page.route('**/api/agent', async (route) => {
     const body = JSON.parse(route.request().postData() ?? '{}');
