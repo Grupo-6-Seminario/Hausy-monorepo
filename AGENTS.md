@@ -10,6 +10,8 @@ Use `ponytail` for implementation and `unslop` for prose. Challenge decisions wi
 
 Allow one concurrent subagent across the task. Subagents do not delegate. The parent owns integration and verification. Only an explicit user invocation of `ship` authorizes commits, pushes, and PR creation. Completion itself is not authorization. Preserve unrelated changes.
 
+Pick AI Gateway models from the current generation, such as `anthropic/claude-haiku-5.5`, for code defaults, scripts, evals, and snapshot regeneration alike. Never route gateway calls to an older generation: Haiku 4.5 costs 10× Haiku 5.5 per output token. `https://ai-gateway.vercel.sh/v1/models` lists each slug with its price.
+
 ## Read by task
 
 | Task | Instructions |
