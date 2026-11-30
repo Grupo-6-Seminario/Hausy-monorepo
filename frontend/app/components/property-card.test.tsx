@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { factsFixture } from '@/lib/eligibility-facts.fixture';
 import type { Listing } from '@/lib/types';
+import { ListingQuestions, type ListingQuestionsValue } from './listing-question';
 import { PropertyCard } from './property-card';
 
 const sampleListing: Listing = {
@@ -828,5 +829,114 @@ describe('PropertyCard advertiser', () => {
     render(<PropertyCard listing={sampleListing} />);
     expect(screen.getByText('Zonaprop · LOUNGE PROPIEDADES S.A.')).toBeVisible();
     expect(screen.queryByRole('button', { name: /sin perfil/ })).toBeNull();
+  });
+});
+
+describe('PropertyCard questions', () => {
+  const declared = { guarantee: ['caucion'], pets: ['dog'] };
+  const situation = { facts: factsFixture, declared };
+
+  function renderAsking(
+    listing: Listing = sampleListing,
+    questions: Partial<ListingQuestionsValue> = {},
+  ) {
+    const value: ListingQuestionsValue = {
+      busy: false,
+      answers: new Map(),
+      ask: vi.fn(),
+      showAnswer: vi.fn(),
+      ...questions,
+    };
+    render(
+      <ListingQuestions value={value}>
+        <PropertyCard listing={listing} situation={situation} />
+      </ListingQuestions>,
+    );
+    return value;
+  }
+
+  it('asks Hausy about the card from a labeled field, then gives the focus back', async () => {
+    const user = userEvent.setup();
+    const { ask } = renderAsking();
+    const button = screen.getByRole('button', { name: 'Preguntar sobre Humboldt al 1900' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(button);
+    const field = screen.getByRole('textbox', { name: 'Preguntale a Hausy sobre Humboldt al 1900' });
+    expect(field).toHaveFocus();
+    // The same bound POST /api/messages puts on a message.
+    expect(field).toHaveAttribute('maxLength', '1000');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    await user.type(field, ' ¿Tiene cochera? {Enter}');
+
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 101 }),
+      '¿Tiene cochera?',
+      'Humboldt al 1900',
+    );
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it('closes on Escape and returns to its button without asking', async () => {
+    const user = userEvent.setup();
+    const { ask } = renderAsking();
+    const button = screen.getByRole('button', { name: 'Preguntar sobre Humboldt al 1900' });
+    await user.click(button);
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(button).toHaveFocus();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('suggests what the card leaves open', async () => {
+    const user = userEvent.setup();
+    const { ask } = renderAsking({
+      ...sampleListing,
+      expenses: { amount: null as unknown as number, currency: 'ARS' },
+      eligibility: { state: 'unknown' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt al 1900' }));
+
+    const suggested = within(screen.getByRole('group', { name: 'Preguntas sugeridas' }));
+    expect(suggested.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      '¿Acepta mi perro?',
+      '¿Qué requisitos pide?',
+      '¿Cuánto son las expensas?',
+    ]);
+    await user.click(suggested.getByRole('button', { name: '¿Acepta mi perro?' }));
+    expect(ask).toHaveBeenCalledWith(expect.anything(), '¿Acepta mi perro?', 'Humboldt al 1900');
+  });
+
+  it('keeps the short answer once Hausy has it, and leads back to it', async () => {
+    const user = userEvent.setup();
+    const { showAnswer } = renderAsking(sampleListing, {
+      answers: new Map([['101', { pending: false, verdict: 'Depende de la inmobiliaria.' }]]),
+    });
+
+    expect(screen.getByText('Depende de la inmobiliaria.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Ver respuesta sobre Humboldt al 1900' }));
+    expect(showAnswer).toHaveBeenCalledWith('101');
+  });
+
+  it('says Hausy is reading while the answer is on its way, and holds the next question', async () => {
+    const user = userEvent.setup();
+    renderAsking(sampleListing, {
+      busy: true,
+      answers: new Map([['101', { pending: true, verdict: null }]]),
+    });
+
+    expect(screen.getByText('Hausy está leyendo el aviso…')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt al 1900' }));
+    for (const button of within(screen.getByRole('group', { name: 'Preguntas sugeridas' })).getAllByRole('button')) {
+      expect(button).toBeDisabled();
+    }
+  });
+
+  it('offers no question where Hausy is not answering', () => {
+    render(<PropertyCard listing={sampleListing} />);
+    expect(screen.queryByRole('button', { name: /^Preguntar/ })).toBeNull();
   });
 });

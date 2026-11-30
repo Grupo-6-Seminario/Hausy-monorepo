@@ -31,6 +31,7 @@ export const metadata: Metadata = {
   title: 'Hausy | Encontrá el lugar que encaja con tu vida',
   description:
     'Búsqueda inmobiliaria que entiende requisitos, preferencias y concesiones antes de comparar opciones.',
+  icons: { icon: '/favicon.svg' },
   openGraph: {
     title: 'Hausy | Encontrá el lugar que encaja con tu vida',
     description:

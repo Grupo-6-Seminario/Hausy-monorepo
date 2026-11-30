@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/agency"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/auth"
@@ -28,6 +29,9 @@ type messageRequest struct {
 	// returned them; Restore puts removed ones back. Each stands alone.
 	Remove  []buyer.Requirement `json:"remove,omitempty"`
 	Restore []buyer.Requirement `json:"restore,omitempty"`
+	// ListingID makes Message a question about that card of the session's
+	// search: the search stays, and only that listing is read.
+	ListingID string `json:"listing_id,omitempty"`
 }
 
 // Qualifications stores what signed-in searchers declared and the fact catalog
@@ -47,16 +51,22 @@ type errorResponse struct {
 	Field string `json:"field,omitempty"`
 }
 
-// NewHandler returns the local HTTP boundary for buyer search, accounts, and
-// the realtor catalog. The catalog is a typed application seam, so another
-// transport such as A2A can reuse it without entering through HTTP.
+// NewHandler returns the local HTTP boundary for buyer search, the landing's
+// FAQ chat, accounts, and the realtor catalog. The catalog is a typed
+// application seam, so another transport such as A2A can reuse it without
+// entering through HTTP.
 // qualifications may be nil when there is no database.
-func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalog, qualifications Qualifications) http.Handler {
+func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalog, qualifications Qualifications, opts ...Option) http.Handler {
+	o := &options{}
+	for _, opt := range opts {
+		opt(o)
+	}
 	mux := http.NewServeMux()
 	registerAuth(mux, provider)
 	registerQualification(mux, provider, qualifications)
 	registerFacts(mux, qualifications)
 	registerAgency(mux, provider, catalog)
+	registerFAQ(mux, o)
 	mux.HandleFunc("GET /api/messages", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"clarification": agent.PendingClarification(r.URL.Query().Get("session_id"))})
 	})
@@ -67,6 +77,10 @@ func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalo
 		}
 
 		input.Message = strings.TrimSpace(input.Message)
+		if input.ListingID != "" && (input.Message == "" || input.SessionID == "" || input.Answer != nil || len(input.Remove) > 0 || len(input.Restore) > 0) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "Escribí una pregunta sobre esa propiedad, sin otro pedido.", Code: "invalid_request"})
+			return
+		}
 		if (len(input.Remove) > 0 || len(input.Restore) > 0) && (input.Message != "" || input.Answer != nil || input.SessionID == "" || len(input.Remove) > 0 && len(input.Restore) > 0) {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "Quitá o sumá una condición sin otro mensaje.", Code: "invalid_request"})
 			return
@@ -75,7 +89,16 @@ func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalo
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "El mensaje no puede estar vacío."})
 			return
 		}
+		if utf8.RuneCountInString(input.Message) > maxMessageRunes {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "Acortá el mensaje a 1000 caracteres.", Code: "too_long", Field: "message"})
+			return
+		}
 		if len(input.Qualification) > 0 && !validQualification(w, r, qualifications, input.Qualification) {
+			return
+		}
+		// Every turn spends the client's model budget: even a removal or a
+		// restore ranks again, and ranking asks the evidence matcher.
+		if !o.allowModel(w, r) {
 			return
 		}
 		if strings.Contains(r.Header.Get("Accept"), "application/x-ndjson") {
@@ -95,6 +118,8 @@ func NewHandler(agent buyer.Agent, provider auth.Provider, catalog agency.Catalo
 
 func runTurn(ctx context.Context, agent buyer.Agent, input messageRequest, events buyer.Events) (*buyer.TurnResponse, error) {
 	switch {
+	case input.ListingID != "":
+		return agent.AskAboutListing(ctx, input.SessionID, input.ListingID, input.Message, events)
 	case len(input.Remove) > 0:
 		return agent.HandleRemoval(ctx, input.SessionID, input.Remove, false, input.Qualification, events)
 	case len(input.Restore) > 0:
@@ -124,6 +149,8 @@ func domainError(err error, catalog eligibility.Catalog) (int, errorResponse) {
 		return http.StatusBadRequest, errorResponse{Error: message, Code: invalid.Code, Field: "qualification." + invalid.Fact}
 	case errors.Is(err, buyer.ErrStaleClarification):
 		return http.StatusConflict, errorResponse{Error: "Esa pregunta ya no está activa. Volvé a la búsqueda.", Code: "stale_clarification"}
+	case errors.Is(err, buyer.ErrStaleListing):
+		return http.StatusConflict, errorResponse{Error: "Esa propiedad ya no está en tu búsqueda.", Code: "stale_listing"}
 	case errors.Is(err, buyer.ErrStaleRequirement):
 		return http.StatusConflict, errorResponse{Error: "Esa condición ya no está en la búsqueda.", Code: "stale"}
 	case errors.Is(err, buyer.ErrLastNeighborhood):
@@ -135,6 +162,10 @@ func domainError(err error, catalog eligibility.Catalog) (int, errorResponse) {
 }
 
 const agentUnavailable = "El agente local no pudo responder."
+
+// maxMessageRunes bounds a search message: a detailed search fits several
+// times over, and nothing longer reaches the planner or the writer.
+const maxMessageRunes = 1000
 
 // turnEvent is one line of a streamed turn: "results" (the ranking, before
 // the reply), "reply" (a piece of it), then "done" (the whole turn, whose

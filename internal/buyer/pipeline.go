@@ -13,6 +13,7 @@ import (
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/clarification"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/eligibility"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/intake"
+	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/jev"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/listing"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/logging"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/matching"
@@ -69,6 +70,8 @@ type pipeline struct {
 	writer    Writer
 	matcher   matching.Classifier
 	clarifier clarification.Proposer
+	// topic judges a question about a card (WithTopicCheck).
+	topic jev.Evaluator
 	// previewing ranks only to compare which listings a variant would show.
 	previewing bool
 }
@@ -153,6 +156,10 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 		if plan.PlannedBy != "" {
 			plannerName = plan.PlannedBy
 		}
+		if err == nil && plan.Intent == "off_topic" {
+			turnOutcome, writerOutcome = "off_topic", "skipped"
+			return a.offTopic(sess, catalog, events), nil
+		}
 		if err == nil && plan.Intent != "ask_about_listing" && len(confirmed) > 0 {
 			plan, confirmed = preserveConfirmed(plan, confirmed, message, catalog)
 			a.mu.Lock()
@@ -232,10 +239,7 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 				slog.String("error_class", logging.ErrorClass(err)), slog.Int64("duration_ms", time.Since(searchStarted).Milliseconds()))
 			return nil, err
 		}
-		for _, b := range plan.Branches {
-			packet.Requirements = append(packet.Requirements, requirementsFromQuery(b)...)
-		}
-		packet.Requirements = slices.CompactFunc(sortedRequirements(packet.Requirements), func(a, b Requirement) bool { return a == b })
+		packet.Requirements = planRequirements(plan)
 	}
 	shown, hidden = len(results), packet.Hidden
 	packet.HiddenNote = hiddenNote(packet.Hidden)
@@ -289,6 +293,33 @@ func (a *DefaultAgent) handlePipeline(ctx context.Context, sessionID, message st
 	a.mu.Unlock()
 	turnOutcome = "success"
 	return &TurnResponse{Qualification: q, Reply: reply, Requirements: packet.Requirements, Listings: results, Relaxations: relaxations, HiddenIneligible: packet.Hidden, Ineligible: ineligible}, nil
+}
+
+// OffTopicReply answers a message unrelated to renting or to Hausy. It is
+// fixed text so the model never answers what Hausy is not for.
+const OffTopicReply = "Solo puedo ayudarte con Hausy y con tu búsqueda de alquiler. Probá, por ejemplo: «Busco 2 ambientes en Palermo»."
+
+// offTopic answers with OffTopicReply and the screen as it was. Nothing is
+// saved: the message stays out of the conversation the planner reads next.
+func (a *DefaultAgent) offTopic(sess *session, catalog eligibility.Catalog, events Events) *TurnResponse {
+	a.mu.RLock()
+	resp := TurnResponse{
+		Qualification:    mergeQualification(nil, sess.qualification, catalog),
+		Listings:         sess.results,
+		Relaxations:      sess.relaxations,
+		HiddenIneligible: sess.hidden,
+		Ineligible:       sess.ineligible,
+		Requirements:     planRequirements(sess.plan),
+	}
+	a.mu.RUnlock()
+	if events.Results != nil {
+		events.Results(resp)
+	}
+	if events.Reply != nil {
+		events.Reply(OffTopicReply)
+	}
+	resp.Reply = OffTopicReply
+	return &resp
 }
 
 type scored struct {
@@ -672,6 +703,15 @@ func mergeQualification(declared, chat eligibility.Qualification, catalog eligib
 		}
 	}
 	return out
+}
+
+// planRequirements is what a plan searches for, once each, as the chips show it.
+func planRequirements(plan intake.Plan) []Requirement {
+	var out []Requirement
+	for _, b := range plan.Branches {
+		out = append(out, requirementsFromQuery(b)...)
+	}
+	return slices.CompactFunc(sortedRequirements(out), func(a, b Requirement) bool { return a == b })
 }
 
 func sortedRequirements(r []Requirement) []Requirement {

@@ -1604,3 +1604,257 @@ describe('the phone workspace', () => {
     expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
   });
 });
+
+describe('a question about one card', () => {
+  const card = { ...sampleListing, rank: 1, eligibility: { state: 'unknown' as const } };
+  const answered = '**Depende de la inmobiliaria.**\nEl aviso dice «Mascotas a convenir».';
+
+  function conversation() {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ reply: 'Primera selección.', listings: [card] }))
+      .mockResolvedValue(Response.json({ reply: answered, listings: [card] }));
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    return fetchMock;
+  }
+
+  async function askAboutTheCard(user: ReturnType<typeof userEvent.setup>) {
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Preguntale a Hausy sobre Humboldt 1900' }),
+      '¿Acepta mi perro?{Enter}',
+    );
+    return within(await screen.findByRole('log')).findByText('Depende de la inmobiliaria.');
+  }
+
+  const lastTurn = () => within(screen.getByRole('log').querySelector('li:last-of-type') as HTMLElement);
+
+  it('asks about that listing alone and answers in the conversation, verdict first', async () => {
+    const user = userEvent.setup();
+    const fetchMock = conversation();
+    await askAboutTheCard(user);
+
+    expect(sentBodies(fetchMock).at(-1)).toMatchObject({ message: '¿Acepta mi perro?', listing_id: '101' });
+    const turn = lastTurn();
+    expect(turn.getByRole('button', { name: 'Ir a la propiedad #1 · Humboldt 1900' })).toBeVisible();
+    expect(turn.getByText('¿Acepta mi perro?')).toBeVisible();
+    // Bold once the reply is whole.
+    await waitFor(() => expect(turn.getByText('Depende de la inmobiliaria.').tagName).toBe('STRONG'));
+    // A question is not a search: no progress of one.
+    expect(turn.queryByText(/^\d+ avisos?$/)).toBeNull();
+    expect(turn.queryByText(/^Entendí/)).toBeNull();
+    // The list stays, and the card keeps the short answer.
+    const listing = within(document.getElementById('propiedad-1') as HTMLElement);
+    expect(listing.getByText('Depende de la inmobiliaria.')).toBeVisible();
+    expect(listing.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' })).toHaveFocus();
+  });
+
+  it('leads from the answer back to the card and to its publication', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    conversation();
+    await askAboutTheCard(user);
+    const publication = within(document.getElementById('propiedad-1') as HTMLElement).getByRole('link', {
+      name: /Ver en Zonaprop/,
+    });
+    const opened = vi.spyOn(publication, 'click').mockImplementation(() => {});
+
+    await user.click(lastTurn().getByRole('button', { name: /Ver en Zonaprop/ }));
+    expect(opened).toHaveBeenCalledOnce();
+
+    await user.click(lastTurn().getByRole('button', { name: 'Volver a la propiedad' }));
+    const listing = document.getElementById('propiedad-1');
+    expect(scrollIntoView.mock.contexts).toContain(listing);
+    expect(listing).toHaveFocus();
+  });
+
+  it('leads back to the asked card even after a later search reorders the list', async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    const other = { ...sampleListing, id: 202, url: 'https://www.zonaprop.com.ar/202', address: 'Gorriti 4870' };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ reply: 'Primera selección.', listings: [card, { ...other, rank: 2 }] }))
+      .mockResolvedValueOnce(Response.json({ reply: answered, listings: [card, { ...other, rank: 2 }] }))
+      .mockResolvedValueOnce(
+        Response.json({ reply: 'Con balcón.', listings: [{ ...other, rank: 1 }, { ...card, rank: 2 }] }),
+      );
+    vi.stubGlobal('fetch', withFacts(fetchMock));
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' }));
+    await user.click(screen.getByRole('button', { name: '¿Cuánto pago por mes?' }));
+    const log = screen.getByRole('log');
+    await within(log).findByText('Depende de la inmobiliaria.');
+    await user.type(screen.getByRole('textbox', { name: 'Sumá a tu búsqueda' }), 'Con balcón{Enter}');
+    await screen.findByText('Con balcón.');
+
+    const asked = screen.getByRole('button', { name: 'Ir a la propiedad #1 · Humboldt 1900' });
+    const answer = within(asked.closest('li') as HTMLElement);
+    await user.click(answer.getByRole('button', { name: 'Volver a la propiedad' }));
+
+    expect(document.getElementById('propiedad-2')).toHaveFocus();
+    expect(document.getElementById('propiedad-2')).toHaveTextContent('Humboldt 1900');
+  });
+
+  it('keeps only the short answer on the card, however the reply is laid out', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json({ reply: 'Primera selección.', listings: [card] }))
+          .mockResolvedValue(
+            Response.json({ reply: '**Sí, lo acepta.** El aviso dice «Se aceptan mascotas».', listings: [card] }),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' }));
+    await user.click(screen.getByRole('button', { name: '¿Cuánto pago por mes?' }));
+
+    const listing = within(document.getElementById('propiedad-1') as HTMLElement);
+    expect(await listing.findByText('Sí, lo acepta.')).toBeVisible();
+    expect(listing.queryByText(/Se aceptan mascotas/)).toBeNull();
+  });
+
+  it('says the ad could not be read when Hausy cannot answer, and keeps the composer as it was', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json({ reply: 'Primera selección.', listings: [card] }))
+          .mockResolvedValue(
+            Response.json({ error: 'El agente local no pudo responder.', code: 'agent_unavailable' }, { status: 502 }),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' }));
+    await user.click(screen.getByRole('button', { name: '¿Cuánto pago por mes?' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos leer el aviso. Probá de nuevo');
+    expect(screen.getByRole('textbox', { name: 'Sumá a tu búsqueda' })).toHaveValue('');
+    expect(screen.queryByText('Hausy está leyendo el aviso…')).toBeNull();
+  });
+
+  it('says so when the card is no longer in the search', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json({ reply: 'Primera selección.', listings: [card] }))
+          .mockResolvedValue(
+            Response.json({ error: 'Esa propiedad ya no está en tu búsqueda.', code: 'stale_listing' }, { status: 409 }),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' }));
+    await user.click(screen.getByRole('button', { name: '¿Cuánto pago por mes?' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esa propiedad ya no está en tu búsqueda.');
+  });
+
+  it('says how long to wait when the question hits the rate limit', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json({ reply: 'Primera selección.', listings: [card] }))
+          .mockResolvedValue(
+            Response.json(
+              { error: 'Hiciste muchas consultas seguidas. Probá de nuevo en unos minutos.', code: 'rate_limited' },
+              { status: 429 },
+            ),
+          ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Primera selección.');
+    await user.click(screen.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' }));
+    await user.click(screen.getByRole('button', { name: '¿Cuánto pago por mes?' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Hiciste muchas consultas seguidas. Probá de nuevo en unos minutos.',
+    );
+  });
+
+  it('takes the reader from the card to the whole answer', async () => {
+    const user = userEvent.setup();
+    conversation();
+    await askAboutTheCard(user);
+
+    await user.click(screen.getByRole('button', { name: 'Ver respuesta sobre Humboldt 1900' }));
+
+    expect(screen.getByRole('log').querySelector('li:last-of-type .message-agent')).toHaveFocus();
+  });
+
+  it('sends a typed follow-up as a search again', async () => {
+    const user = userEvent.setup();
+    const fetchMock = conversation();
+    await askAboutTheCard(user);
+
+    await user.type(screen.getByRole('textbox', { name: 'Sumá a tu búsqueda' }), 'Con balcón{Enter}');
+
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(3));
+    expect(sentBodies(fetchMock).at(-1)).not.toHaveProperty('listing_id');
+  });
+
+  describe('on a phone', () => {
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('max-width: 640px'),
+        media: query,
+        onchange: null,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+        dispatchEvent: () => false,
+      }));
+    });
+
+    const sheetButton = () => screen.getByRole('button', { name: /^(Ver|Ampliar|Bajar) la conversación$/ });
+
+    it('opens the sheet to half on the answer alone, until the reader goes back', async () => {
+      const user = userEvent.setup();
+      Element.prototype.scrollIntoView = vi.fn();
+      conversation();
+      await askAboutTheCard(user);
+
+      expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+      expect(lastTurn().getByRole('button', { name: 'Ver toda la conversación' })).toBeVisible();
+
+      await user.click(lastTurn().getByRole('button', { name: 'Ver toda la conversación' }));
+      expect(lastTurn().queryByRole('button', { name: 'Ver toda la conversación' })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Ver respuesta sobre Humboldt 1900' }));
+      expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+      expect(lastTurn().getByRole('button', { name: 'Ver toda la conversación' })).toBeVisible();
+
+      await user.click(lastTurn().getByRole('button', { name: 'Volver a la propiedad' }));
+      expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+      expect(document.getElementById('propiedad-1')).toHaveFocus();
+    });
+  });
+});

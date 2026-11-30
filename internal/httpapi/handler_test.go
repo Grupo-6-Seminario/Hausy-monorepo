@@ -31,6 +31,9 @@ func (noQuestions) PendingClarification(string) *clarification.Question { return
 func (noQuestions) HandleRemoval(context.Context, string, []buyer.Requirement, bool, eligibility.Qualification, buyer.Events) (*buyer.TurnResponse, error) {
 	return nil, buyer.ErrStaleRequirement
 }
+func (noQuestions) AskAboutListing(context.Context, string, string, string, buyer.Events) (*buyer.TurnResponse, error) {
+	return nil, buyer.ErrStaleListing
+}
 
 type recordingAgent struct {
 	noQuestions
@@ -84,6 +87,9 @@ func (questionAgent) HandleClarification(_ context.Context, _ string, answer buy
 	return &buyer.TurnResponse{Reply: "Encontré hogares con dos dormitorios."}, nil
 }
 func (questionAgent) HandleRemoval(context.Context, string, []buyer.Requirement, bool, eligibility.Qualification, buyer.Events) (*buyer.TurnResponse, error) {
+	return nil, buyer.ErrPendingClarification
+}
+func (questionAgent) AskAboutListing(context.Context, string, string, string, buyer.Events) (*buyer.TurnResponse, error) {
 	return nil, buyer.ErrPendingClarification
 }
 func (questionAgent) PendingClarification(string) *clarification.Question {
@@ -303,6 +309,76 @@ func TestHandlerRejectsMixedOrStaleRemovals(t *testing.T) {
 			t.Fatalf("%s: got %d %+v", tc.body, response.Code, body)
 		}
 		if tc.err == nil && agent.items != nil {
+			t.Fatalf("%s: an invalid request reached the agent", tc.body)
+		}
+	}
+}
+
+// askingAgent records the question about a card it was asked and streams the
+// answer as the buyer agent does: no new ranking, only the reply.
+type askingAgent struct {
+	noQuestions
+	sessionID, listingID, question string
+	err                            error
+}
+
+func (a *askingAgent) HandleMessage(context.Context, string, string, eligibility.Qualification, buyer.Events) (*buyer.TurnResponse, error) {
+	return nil, errors.New("a question about a card is not a search")
+}
+
+func (a *askingAgent) AskAboutListing(_ context.Context, sessionID, listingID, question string, events buyer.Events) (*buyer.TurnResponse, error) {
+	a.sessionID, a.listingID, a.question = sessionID, listingID, question
+	if a.err != nil {
+		return nil, a.err
+	}
+	turn := buyer.TurnResponse{Reply: "**Depende de la inmobiliaria.**\nEl aviso dice «Mascotas a convenir»."}
+	events.Reply(turn.Reply)
+	return &turn, nil
+}
+
+func TestHandlerRoutesAQuestionAboutAListingAndStreamsTheAnswer(t *testing.T) {
+	agent := &askingAgent{}
+	handler := httpapi.NewHandler(agent, auth.NewLocal(auth.NewMemoryStore()), agency.NewMemoryCatalog(), nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/messages", strings.NewReader(`{"session_id":"s","listing_id":"101","message":" ¿Acepta mi perro? "}`))
+	request.Header.Set("Accept", "application/x-ndjson")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || agent.sessionID != "s" || agent.listingID != "101" || agent.question != "¿Acepta mi perro?" {
+		t.Fatalf("got %d, %+v: %s", response.Code, agent, response.Body.String())
+	}
+	var got []string
+	for _, e := range streamEvents(t, response.Body.String()) {
+		got = append(got, fmt.Sprint(e["type"]))
+	}
+	if !slices.Equal(got, []string{"reply", "done"}) {
+		t.Fatalf("stream %v", got)
+	}
+}
+
+func TestHandlerRejectsMixedOrStaleListingQuestions(t *testing.T) {
+	for _, tc := range []struct {
+		body   string
+		err    error
+		status int
+		code   string
+	}{
+		{`{"session_id":"s","listing_id":"101"}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"listing_id":"101","message":"¿Tiene balcón?"}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"session_id":"s","listing_id":"101","message":"¿Tiene balcón?","remove":[{"type":"natural_light","value":"high"}]}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"session_id":"s","listing_id":"101","message":"¿Tiene balcón?","answer":{"question_id":"q1"}}`, nil, http.StatusBadRequest, "invalid_request"},
+		{`{"session_id":"s","listing_id":"101","message":"¿Tiene balcón?"}`, buyer.ErrStaleListing, http.StatusConflict, "stale_listing"},
+		{`{"session_id":"s","listing_id":"101","message":"¿Tiene balcón?"}`, buyer.ErrPendingClarification, http.StatusConflict, "pending_clarification"},
+	} {
+		agent := &askingAgent{err: tc.err}
+		handler := httpapi.NewHandler(agent, auth.NewLocal(auth.NewMemoryStore()), agency.NewMemoryCatalog(), nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/messages", strings.NewReader(tc.body)))
+		var body errorBody
+		_ = json.NewDecoder(response.Body).Decode(&body)
+		if response.Code != tc.status || body.Code != tc.code || body.Error == "" {
+			t.Fatalf("%s: got %d %+v", tc.body, response.Code, body)
+		}
+		if tc.err == nil && agent.listingID != "" {
 			t.Fatalf("%s: an invalid request reached the agent", tc.body)
 		}
 	}

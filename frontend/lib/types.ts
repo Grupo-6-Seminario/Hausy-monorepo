@@ -119,6 +119,8 @@ export interface AgentResponse {
   // Sent only when nothing else is shown (specs/009).
   ineligible?: Listing[];
   error?: string;
+  // The stable code of an error, as the backend names it ("stale_listing").
+  code?: string;
   clarification?: ClarificationQuestion;
   clarification_hint?: string;
 }

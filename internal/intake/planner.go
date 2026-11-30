@@ -19,7 +19,8 @@ import (
 
 // Plan is what the searcher wants after their latest message.
 type Plan struct {
-	// Intent: new_search | refine | ask_about_listing | other.
+	// Intent: new_search | refine | ask_about_listing | other | off_topic.
+	// off_topic is the scope gate: nothing in it is searched or written about.
 	Intent string `json:"intent"`
 	// Branches run as separate queries; a branch is a search.Query. There is
 	// more than one only when requirements differ by neighborhood.
@@ -107,11 +108,14 @@ func (p Planner) try(ctx context.Context, source Source, turns []string, previou
 // and sales are quoted in dollars.
 var saleCue = regexp.MustCompile(`\b(compr(a|as|o|ar|arme|amos|aria)|venta|adquirir|invertir|inversion)\b`)
 
-// resolve applies the turn rules both sources share: a question about a
-// listing never changes the search, rent is the default operation and a sale
+// resolve applies the turn rules both sources share: an off-topic message
+// searches nothing, a question about a listing never changes the search, rent is the default operation and a sale
 // is only what the user says, a bare peso amount means thousands, and no
 // branch reaches SQL without validating.
 func resolve(plan, previous Plan, turns []string) (Plan, error) {
+	if plan.Intent == "off_topic" {
+		return Plan{Intent: plan.Intent, Sort: "relevance"}, nil
+	}
 	if plan.Intent == "ask_about_listing" && len(previous.Branches) > 0 {
 		frozen := previous
 		frozen.Intent = plan.Intent

@@ -3,6 +3,7 @@
 import { ArrowRight, ArrowUpLeft, Check, List, Menu, Plus, Square, X } from 'lucide-react';
 import {
   KeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -26,6 +28,7 @@ import {
   parseFacts,
   useEligibilityFacts,
 } from '@/lib/eligibility-facts';
+import { stableListingID } from '@/lib/contact-intent';
 import { criteria, type Criterion } from '@/lib/listing-labels';
 import { searchingPhrases } from '@/lib/inquiry';
 import { PHONE, useMediaQuery } from '@/lib/media';
@@ -49,6 +52,13 @@ import { ColumnResizer } from './column-resizer';
 import { ConversationSheet } from './conversation-sheet';
 import { LandingDiscovery, LandingFunnel } from './landing-discovery';
 import { PromptLuminary } from './prompt-luminary';
+import {
+  AnswerActions,
+  type ListingAnswer,
+  ListingQuestions,
+  verdictOf,
+} from './listing-question';
+import { contactLabel } from './property-card';
 import { PropertyList } from './property-list';
 import { QualificationPanel } from './qualification-panel';
 import { ChatInterview, interviewOrder, SituationChips } from './chat-interview';
@@ -105,15 +115,25 @@ interface ConversationTurn {
   removal?: Removal;
   // Sent again as it was, because the situation changed.
   situation?: boolean;
+  // A question about one card, which the search keeps as it is.
+  about?: ListingRef;
+}
+
+interface ListingRef {
+  listingId: string;
+  rank: number;
+  street: string;
 }
 
 interface SendOptions {
   returnFocus?: boolean;
   removal?: Removal;
   situation?: boolean;
+  about?: ListingRef;
 }
 
 const failedSearch = 'No pudimos buscar. Probá de nuevo';
+const failedQuestion = 'No pudimos leer el aviso. Probá de nuevo';
 
 const isEmpty = (q: Qualification) => Object.keys(q).length === 0;
 // The same answers, whatever their order.
@@ -127,9 +147,17 @@ const sameQualification = (a: Qualification, b: Qualification) => {
   return key(a) === key(b);
 };
 
-// A failure the backend explained in its own words; anything else (a dropped
-// connection, an unreadable answer) gets `failedSearch`, never the browser's.
-class TurnFailed extends Error {}
+// A failure the backend explained in its own words, with its stable code;
+// anything else (a dropped connection, an unreadable answer) gets
+// `failedSearch`, never the browser's.
+class TurnFailed extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 
 function progressOf(payload: AgentResponse): Progress {
   return {
@@ -160,8 +188,7 @@ function finished(turn: ConversationTurn, payload: AgentResponse) {
 // Brings the card a reply names ("#2") into view and marks it for a moment.
 // From the phone's sheet, which lowers and leaves the reference behind,
 // focus goes to the card.
-function showCard(rank: number, { focus = false } = {}) {
-  const card = document.getElementById(`propiedad-${rank}`);
+function showCard(card: HTMLElement | null, { focus = false } = {}) {
   if (!card) return;
   card.scrollIntoView({
     behavior: prefersReducedMotion() ? 'instant' : 'smooth',
@@ -173,6 +200,13 @@ function showCard(rank: number, { focus = false } = {}) {
     card.tabIndex = -1;
     card.focus({ preventScroll: true });
   }
+}
+
+// The card a listing id names, wherever the list put it.
+function cardOf(listingId: string) {
+  return document.querySelector<HTMLElement>(
+    `article[data-listing="${CSS.escape(listingId)}"]`,
+  );
 }
 
 // The lines a turn's progress shows, the current one last.
@@ -260,6 +294,8 @@ function SearchWorkspace() {
   const [otherAnswer, setOtherAnswer] = useState('');
   // Where the phone's conversation sheet rests.
   const [snap, setSnap] = useState<Snap>('peek');
+  // On a phone, the turn whose answer the sheet shows alone, at half.
+  const [answerView, setAnswerView] = useState<number | null>(null);
   const phone = useMediaQuery(PHONE);
 
   const shellRef = useRef<HTMLElement>(null);
@@ -410,7 +446,7 @@ function SearchWorkspace() {
   const startSearch = useCallback(
     async (
       nextQuery: string,
-      { returnFocus = false, removal, situation }: SendOptions = {},
+      { returnFocus = false, removal, situation, about }: SendOptions = {},
     ) => {
       const normalizedQuery = nextQuery.trim();
       if (!normalizedQuery) {
@@ -429,7 +465,7 @@ function SearchWorkspace() {
 
       sessionRef.current ||= `browser-${crypto.randomUUID()}`;
       window.sessionStorage.setItem(chatStorageKey, sessionRef.current);
-      if (!removal) {
+      if (!removal && !about) {
         window.sessionStorage.setItem(queryStorageKey, normalizedQuery);
       }
       try {
@@ -447,15 +483,26 @@ function SearchWorkspace() {
               pending: true,
               removal,
               situation,
+              about,
             },
           ]);
+          const phone =
+            shellRef.current?.dataset.sheet !== undefined &&
+            window.matchMedia?.(PHONE).matches;
+          // A question about a card keeps what the composer holds, and on a
+          // phone the sheet opens to half on its answer alone.
+          if (about) {
+            if (phone) {
+              setAnswerView(id);
+              setSnap('half');
+            }
+            return;
+          }
           setQuery('');
+          setAnswerView(null);
           // A follow-up lifts the phone's sheet to half once, so its progress
           // shows; the reader can lower it again while it runs.
-          if (
-            shellRef.current?.dataset.sheet !== undefined &&
-            window.matchMedia?.(PHONE).matches
-          ) {
+          if (phone) {
             setSnap((current) => (current === 'peek' ? 'half' : current));
           }
         };
@@ -480,7 +527,10 @@ function SearchWorkspace() {
                   [removal.restore ? 'restore' : 'remove']:
                     removal.requirements,
                 }
-              : { message: normalizedQuery }),
+              : {
+                  message: normalizedQuery,
+                  ...(about ? { listing_id: about.listingId } : {}),
+                }),
             qualification: sent,
           }),
           signal: controller.signal,
@@ -490,7 +540,7 @@ function SearchWorkspace() {
           !response.ok ||
           (!payload.reply && !payload.listings && !payload.clarification)
         ) {
-          throw payload.error ? new TurnFailed(payload.error) : new Error();
+          throw payload.error ? new TurnFailed(payload.error, payload.code) : new Error();
         }
 
         if (payload.clarification) {
@@ -510,7 +560,7 @@ function SearchWorkspace() {
         );
         setState('idle');
         if (returnFocus) inputRef.current?.focus();
-        offerInterview(payload);
+        if (!about) offerInterview(payload);
 
         return {
           status: 'complete',
@@ -535,6 +585,20 @@ function SearchWorkspace() {
         }
         dropTurn();
         if (controller.signal.aborted) throw cause;
+        if (about) {
+          // Retrying from the composer would send it as a search.
+          setAnswerView(null);
+          // Only a card gone from the search and the rate limit say more than
+          // that it failed: retrying at once would fail again.
+          setError(
+            cause instanceof TurnFailed &&
+              (cause.code === 'stale_listing' || cause.code === 'rate_limited')
+              ? cause.message
+              : failedQuestion,
+          );
+          setState('idle');
+          throw cause;
+        }
         setError(cause instanceof TurnFailed ? cause.message : failedSearch);
         setRetry({ query: normalizedQuery });
         setQuery(normalizedQuery);
@@ -739,6 +803,7 @@ function SearchWorkspace() {
     setIneligible([]);
     setSearchedQualification({});
     setHasSearched(false);
+    setAnswerView(null);
     setQuery('');
     setError('');
     setRetry(null);
@@ -776,8 +841,66 @@ function SearchWorkspace() {
   }
 
   function referToCard(rank: number) {
+    setAnswerView(null);
     if (sheetOn) setSnap('peek');
-    showCard(rank, { focus: sheetOn });
+    showCard(document.getElementById(`propiedad-${rank}`), { focus: sheetOn });
+  }
+
+  // "Volver a la propiedad": the card, with the focus on it. By id, since a
+  // later search may have moved it.
+  function backToCard(listingId: string) {
+    setAnswerView(null);
+    if (sheetOn) setSnap('peek');
+    showCard(cardOf(listingId), { focus: true });
+  }
+
+  function askAboutListing(listing: Listing, question: string, street: string) {
+    const listingId = stableListingID(listing);
+    if (!listingId || isWorking) return;
+    void startSearch(question, {
+      about: { listingId, rank: listing.rank ?? 0, street },
+    }).catch(() => undefined);
+  }
+
+  // From the card back to its whole answer, with the focus on it; on a phone
+  // the sheet opens to half on that answer alone. The sheet renders before
+  // the focus moves: folded, its content is inert.
+  function showAnswer(listingId: string) {
+    const turn = turns.findLast((item) => item.about?.listingId === listingId);
+    if (!turn) return;
+    if (sheetOn) {
+      flushSync(() => {
+        setAnswerView(turn.id);
+        setSnap('half');
+      });
+    }
+    document
+      .querySelector<HTMLElement>(`#turno-${turn.id} .message-agent`)
+      ?.focus();
+  }
+
+  // The card's contact action, as it names it, for its answer to offer.
+  function contactFor(listingId: string) {
+    const listing = [...listings, ...ineligible].find(
+      (item) => stableListingID(item) === listingId,
+    );
+    return listing ? contactLabel(listing) : null;
+  }
+
+  // An answer about a card offers the card's own way to the advertiser,
+  // through the card, so it is recorded the same way.
+  function contactFromAnswer(listingId: string) {
+    cardOf(listingId)?.querySelector<HTMLElement>('[data-contact]')?.click();
+  }
+
+  // Each card's latest question, for the card to keep its short answer.
+  const answers = new Map<string, ListingAnswer>();
+  for (const turn of turns) {
+    if (!turn.about) continue;
+    answers.set(turn.about.listingId, {
+      pending: turn.pending,
+      verdict: turn.pending ? null : verdictOf(turn.reply),
+    });
   }
 
   // A signed-in searcher's confirmed answers also go to their account; if it
@@ -881,6 +1004,7 @@ function SearchWorkspace() {
       className="site-shell"
       data-view={isWorkspace ? 'workspace' : 'welcome'}
       data-sheet={sheetActive ? '' : undefined}
+      data-answer-view={sheetOn && answerView !== null ? '' : undefined}
     >
       <header className="site-header">
         {/* After a search the logo leads home, which means a fresh start. */}
@@ -968,7 +1092,10 @@ function SearchWorkspace() {
           <ConversationSheet
             active={sheetActive}
             snap={snap}
-            onSnap={setSnap}
+            onSnap={(next) => {
+              setSnap(next);
+              if (next !== 'half') setAnswerView(null);
+            }}
             status={sheetStatus}
             dock={
               clarification && asking ? null : (
@@ -1188,6 +1315,19 @@ function SearchWorkspace() {
                       )}
                       onUndo={undoRemoval}
                       onCard={referToCard}
+                      onBack={backToCard}
+                      viewing={sheetOn && answerView === turn.id}
+                      actions={
+                        turn.about && !turn.pending ? (
+                          <AnswerActions
+                            contact={contactFor(turn.about.listingId)}
+                            viewing={sheetOn && answerView === turn.id}
+                            onBack={() => turn.about && backToCard(turn.about.listingId)}
+                            onContact={() => turn.about && contactFromAnswer(turn.about.listingId)}
+                            onShowAll={() => setAnswerView(null)}
+                          />
+                        ) : undefined
+                      }
                     />
                   ))}
                   {chatInterview && !sheetOn ? (
@@ -1398,56 +1538,65 @@ function SearchWorkspace() {
             className="results-section"
             aria-busy={updating}
           >
-            <PropertyList
-              listings={listings}
-              relaxations={relaxations}
-              hiddenIneligible={hiddenIneligible}
-              ineligible={ineligible}
-              declared={searchedQualification}
-              searching={searchingPhrases(requirements)}
-              requirements={requirements}
-              isLoading={pending !== undefined && !hasSearched}
-              updating={updating}
+            <ListingQuestions
+              value={{
+                busy: isWorking,
+                answers,
+                ask: askAboutListing,
+                showAnswer,
+              }}
             >
-              {/* Without the catalog there is no form to complete or edit. */}
-              {factsState.kind === 'ready' ? (
-                <div className="situation-bar">
-                  <p className="qualification-chips">
-                    <span className="sr-only">Tu situación:</span>
-                    {situation ? (
-                      <>
-                        <span data-declared="true">{situation}</span>
-                        <span aria-hidden="true">·</span>
-                      </>
-                    ) : null}
-                    <button
-                      ref={situationLineRef}
-                      type="button"
-                      className={situation ? undefined : 'situation-add'}
-                      aria-expanded={interview.open}
-                      onClick={interview.open ? skipInterview : () => openInterview()}
-                    >
+              <PropertyList
+                listings={listings}
+                relaxations={relaxations}
+                hiddenIneligible={hiddenIneligible}
+                ineligible={ineligible}
+                declared={searchedQualification}
+                searching={searchingPhrases(requirements)}
+                requirements={requirements}
+                isLoading={pending !== undefined && !hasSearched}
+                updating={updating}
+              >
+                {/* Without the catalog there is no form to complete or edit. */}
+                {factsState.kind === 'ready' ? (
+                  <div className="situation-bar">
+                    <p className="qualification-chips">
+                      <span className="sr-only">Tu situación:</span>
                       {situation ? (
-                        'Editar'
-                      ) : (
                         <>
-                          <Plus aria-hidden="true" />
-                          Sumá tu garantía e ingresos
+                          <span data-declared="true">{situation}</span>
+                          <span aria-hidden="true">·</span>
+                        </>
+                      ) : null}
+                      <button
+                        ref={situationLineRef}
+                        type="button"
+                        className={situation ? undefined : 'situation-add'}
+                        aria-expanded={interview.open}
+                        onClick={interview.open ? skipInterview : () => openInterview()}
+                      >
+                        {situation ? (
+                          'Editar'
+                        ) : (
+                          <>
+                            <Plus aria-hidden="true" />
+                            Sumá tu garantía e ingresos
+                          </>
+                        )}
+                      </button>
+                      {situation ? null : (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="situation-tail">
+                            ves todo como «a confirmar»
+                          </span>
                         </>
                       )}
-                    </button>
-                    {situation ? null : (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="situation-tail">
-                          ves todo como «a confirmar»
-                        </span>
-                      </>
-                    )}
-                  </p>
-                </div>
-              ) : null}
-            </PropertyList>
+                    </p>
+                  </div>
+                ) : null}
+              </PropertyList>
+            </ListingQuestions>
             <a className="conversation-return" href="#property-query">
               Seguir la conversación con Hausy
               <ArrowRight aria-hidden="true" />
@@ -1455,7 +1604,7 @@ function SearchWorkspace() {
           </section>
         ) : null}
       </div>
-      {!isWorkspace ? <LandingDiscovery /> : null}
+      {!isWorkspace ? <LandingDiscovery onSearch={applyExample} /> : null}
     </main>
   );
 }
@@ -1498,6 +1647,9 @@ function Turn({
   applied,
   onUndo,
   onCard,
+  onBack,
+  viewing,
+  actions,
 }: {
   turn: ConversationTurn;
   busy: boolean;
@@ -1506,33 +1658,66 @@ function Turn({
   applied: boolean;
   onUndo: (removal: Removal) => void;
   onCard: (rank: number) => void;
+  // A question about a card leads back to it.
+  onBack: (listingId: string) => void;
+  // The phone's sheet shows this answer alone.
+  viewing: boolean;
+  actions?: ReactNode;
 }) {
   const reply = useDrainedText(turn.reply);
   const itemRef = useRef<HTMLLIElement>(null);
-  // The scroll position this turn last set, to notice the reader moving.
-  const placed = useRef<number | null>(null);
+  const agentRef = useRef<HTMLDivElement>(null);
+  // The scroll position this turn last set, and the viewport's height then,
+  // to notice the reader moving.
+  const placed = useRef<{ top: number; height: number } | null>(null);
 
   // While the newest turn grows, the history viewport follows it up to its
   // first line, so a long reply reads from the beginning without moving the
-  // page. Scrolling away leaves the reader there.
+  // page. Scrolling away leaves the reader there; a viewport that changed
+  // size (the phone's sheet rising) moved the scroll itself.
   useLayoutEffect(() => {
     const item = itemRef.current;
     const log = item?.parentElement;
     if (!item || !log || log.lastElementChild !== item) return;
     if (
       placed.current !== null &&
-      Math.abs(log.scrollTop - placed.current) > 2
+      placed.current.height === log.clientHeight &&
+      Math.abs(log.scrollTop - placed.current.top) > 2
     ) {
       return;
     }
-    log.scrollTop = item.offsetTop;
-    placed.current = log.scrollTop;
-  }, [reply]);
+    // An answer about a card that does not fit shows from the answer: the
+    // question was just asked. Measured against the log, since the turn is
+    // the answer's offset parent.
+    const agent = agentRef.current;
+    log.scrollTop =
+      turn.about && reply && agent && item.offsetHeight > log.clientHeight
+        ? log.scrollTop +
+          agent.getBoundingClientRect().top -
+          log.getBoundingClientRect().top
+        : item.offsetTop;
+    placed.current = { top: log.scrollTop, height: log.clientHeight };
+  }, [reply, turn.about]);
 
   return (
-    <li ref={itemRef} className="conversation-turn">
+    <li
+      ref={itemRef}
+      id={`turno-${turn.id}`}
+      className="conversation-turn"
+      data-answer-turn={viewing ? '' : undefined}
+    >
       <div className="message message-user">
         <p className="sr-only">Vos</p>
+        {turn.about ? (
+          <button
+            type="button"
+            className="message-about"
+            onClick={() => turn.about && onBack(turn.about.listingId)}
+          >
+            <span className="sr-only">Ir a la propiedad</span>{' '}
+            #{turn.about.rank} · {turn.about.street}
+          </button>
+        ) : null}
         <p className="message-bubble">{turn.query}</p>
         {turn.situation ? (
           <p className="message-meta">de nuevo, con tu situación</p>
@@ -1563,17 +1748,30 @@ function Turn({
           </p>
         ) : null}
       </div>
-      <div className="message message-agent">
+      {/* An answer about a card takes the focus from "Ver respuesta". */}
+      <div
+        ref={agentRef}
+        className="message message-agent"
+        tabIndex={turn.about ? -1 : undefined}
+      >
         <p className="sr-only">Hausy</p>
-        <TurnProgress
-          progress={turn.progress}
-          pending={turn.pending}
-          active={turn.pending && !reply}
-        />
+        {/* A question about a card is not a search: no progress of one. */}
+        {turn.about ? (
+          turn.pending && !reply ? (
+            <output className="answer-reading">Hausy está leyendo el aviso…</output>
+          ) : null
+        ) : (
+          <TurnProgress
+            progress={turn.progress}
+            pending={turn.pending}
+            active={turn.pending && !reply}
+          />
+        )}
         {/* Busy while it streams: a screen reader reads it once it is whole. */}
         <div className="message-reply" aria-busy={turn.pending}>
           {reply ? <AgentReply reply={reply} onCard={onCard} /> : null}
         </div>
+        {actions}
       </div>
     </li>
   );

@@ -80,6 +80,9 @@ type Agent interface {
 	// HandleRemoval takes requirements off the session's search, or with
 	// restore puts withdrawn ones back, and searches again without a model.
 	HandleRemoval(ctx context.Context, sessionID string, items []Requirement, restore bool, q eligibility.Qualification, events Events) (*TurnResponse, error)
+	// AskAboutListing answers a question about one card of the session's
+	// search, which stays as it is.
+	AskAboutListing(ctx context.Context, sessionID, listingID, question string, events Events) (*TurnResponse, error)
 }
 
 // Events lets a caller watch a turn while it runs, so the searcher sees the

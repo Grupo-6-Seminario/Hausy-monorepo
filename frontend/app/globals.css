@@ -1130,6 +1130,97 @@
   line-height: 1.25rem;
 }
 
+/* A question about a card names it above the question, as a way back. */
+.message-about {
+  min-height: 32px;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .message-about:hover {
+    color: var(--foreground);
+    text-decoration-color: currentColor;
+  }
+}
+
+.answer-reading {
+  display: block;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  animation: answer-reading 1.2s ease-in-out infinite;
+}
+
+.message-agent:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 0.5rem;
+}
+
+/* The next step after an answer about a card is a control, not a sentence. */
+.answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.answer-actions button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition:
+    transform 140ms var(--ease),
+    border-color 140ms ease;
+}
+
+.answer-actions button:active {
+  transform: scale(0.97);
+}
+
+.answer-actions svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.answer-actions .answer-actions-quiet {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .answer-actions button:hover {
+    border-color: var(--foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .message-about,
+  .answer-actions button {
+    min-height: 44px;
+  }
+}
+
 /* One indicator per turn, from what the stream reported. */
 .turn-progress {
   display: grid;
@@ -2497,12 +2588,14 @@
     text-align: left;
   }
 
+  /* With "Preguntar" beside them, the actions stack rather than overflow. */
   .property-card-actions {
     flex: 1 1 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 
-  .property-card-actions :is(.listing-contact, .listing-inquiry) {
+  .property-card-actions :is(.listing-ask, .listing-contact, .listing-inquiry) {
     flex: 1 1 auto;
   }
 }
@@ -2518,6 +2611,230 @@
 
 .listing-contact-note:empty {
   display: none;
+}
+
+/* A question to Hausy about the card: quieter than the way to the ad. */
+.property-card-actions .listing-ask {
+  border-color: var(--border);
+}
+
+.property-card-actions .listing-ask svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.property-card-actions .listing-ask[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .property-card-actions .listing-ask:hover {
+    border-color: var(--input);
+  }
+}
+
+/* Opens to its measured height: grid rows animate where height cannot. */
+.listing-question {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease);
+}
+
+.listing-question[data-open] {
+  grid-template-rows: 1fr;
+}
+
+.listing-question > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listing-question {
+    transition: none;
+  }
+}
+
+/* The field's focus stays inside its box: the opening rows clip outside it. */
+.listing-question-body {
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 0.5rem;
+  padding: 0.875rem 2px 2px;
+  border-top: 1px solid var(--border);
+}
+
+.listing-question-body form {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.listing-question-body label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.listing-question-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+}
+
+.listing-question-field:focus-within {
+  border-color: var(--ring);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.listing-question-field input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  /* 16px keeps iOS from zooming into the field. */
+  font-size: 1rem;
+  outline: none;
+}
+
+.listing-question-field input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.listing-question-field button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease),
+    opacity 140ms ease;
+}
+
+.listing-question-field button:active {
+  transform: scale(0.94);
+}
+
+.listing-question-field button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.listing-question-field svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.listing-question-suggestions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.listing-question-suggestions button {
+  min-height: 32px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  transition:
+    transform 140ms var(--ease),
+    border-color 140ms ease;
+}
+
+.listing-question-suggestions button:active {
+  transform: scale(0.97);
+}
+
+.listing-question-suggestions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .listing-question-suggestions button:hover:not(:disabled) {
+    border-color: var(--input);
+  }
+}
+
+/* The card keeps the answer's short form, and the way to the rest. */
+.listing-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.listing-answer strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.listing-answer button {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.listing-answer-reading {
+  animation: answer-reading 1.2s ease-in-out infinite;
+}
+
+@keyframes answer-reading {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (pointer: coarse) {
+  .listing-question-suggestions button,
+  .listing-answer button {
+    min-height: 44px;
+  }
+
+  .listing-question-field button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listing-answer-reading,
+  .answer-reading {
+    animation: none;
+  }
 }
 
 .property-list-loading {
@@ -4087,6 +4404,22 @@
   .site-shell[data-sheet] .conversation-log {
     max-height: none;
     padding: 1rem;
+  }
+
+  /* While an answer about a card reads, the sheet shows only it: no chips,
+     no earlier turns. The title stays for screen readers. */
+  .site-shell[data-answer-view] .sheet-body .experience-intro {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .site-shell[data-answer-view] .sheet-body :is(.new-search, .criteria),
+  .site-shell[data-answer-view] .conversation-log > :not([data-answer-turn]) {
+    display: none;
   }
 
   .site-shell[data-sheet] .sheet-body .clarification-card {

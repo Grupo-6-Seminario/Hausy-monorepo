@@ -58,14 +58,16 @@ func TestLocalWriterExplainsFromThePacketInOneCall(t *testing.T) {
 // to a searcher who already had one. Only a rank may be a number there, and
 // no guarantee may be named.
 func TestLocalWriterExamplesCarryNoCountOrGuaranteeAModelCouldCopy(t *testing.T) {
-	client := &recordingLLM{}
-	if _, err := (buyer.LocalWriter{Client: client}).Write(context.Background(), buyer.Packet{Intent: "new_search"}, nil); err != nil {
-		t.Fatal(err)
-	}
 	var system string
-	for _, m := range client.last.Messages {
-		if m.Role == "system" {
-			system += m.Content
+	for _, intent := range []string{"new_search", "about_listing"} {
+		client := &recordingLLM{}
+		if _, err := (buyer.LocalWriter{Client: client}).Write(context.Background(), buyer.Packet{Intent: intent}, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range client.last.Messages {
+			if m.Role == "system" {
+				system += m.Content
+			}
 		}
 	}
 	quoted, rank, digit := regexp.MustCompile(`"[^"]*"`), regexp.MustCompile(`#\d+`), regexp.MustCompile(`\d`)

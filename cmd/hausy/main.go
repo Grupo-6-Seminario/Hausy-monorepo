@@ -17,6 +17,7 @@ import (
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/bedrock"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/buyer"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/clarification"
+	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/faq"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/httpapi"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/intake"
 	"github.com/Grupo-6-Seminario/proyecto-angus-back/internal/jev"
@@ -173,9 +174,15 @@ func main() {
 	// Without a gateway key only the deterministic checks ask.
 	judge := clarification.Judge{Answers: clarification.Model{Client: llmClient}}
 	var options []buyer.Option
+	// Jev gates every model answer that is not a search: the landing's FAQ chat
+	// and questions about a card. Without a gateway key both are unavailable
+	// rather than unguarded.
+	handlerOptions := rateLimitFromEnv()
 	if key := os.Getenv("AI_GATEWAY_API_KEY"); key != "" {
-		judge.Evaluate = jev.New(jev.GatewayURL, key, nil).Evaluate
-		options = append(options, buyer.WithMatching(matchingjev.New(matchingjev.GatewayURL, key, nil)))
+		gateway := jev.New(jev.GatewayURL, key, nil)
+		judge.Evaluate = gateway.Evaluate
+		options = append(options, buyer.WithMatching(matchingjev.New(matchingjev.GatewayURL, key, nil)), buyer.WithTopicCheck(gateway.Evaluate))
+		handlerOptions = append(handlerOptions, httpapi.WithFAQ(faq.Answerer{Classify: gateway.Evaluate, Model: writer}))
 	}
 	options = append(options, buyer.WithClarifier(judge))
 	agent := buyer.NewAgent(plannerFromEnv(llmClient), store, buyer.LocalWriter{Client: writer}, options...)
@@ -189,7 +196,7 @@ func main() {
 	}
 	server := &http.Server{
 		Addr:              config.address,
-		Handler:           httpapi.NewHandler(agent, provider, store, store),
+		Handler:           httpapi.NewHandler(agent, provider, store, store, handlerOptions...),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -198,6 +205,17 @@ func main() {
 		slog.Error("server_failed", "error_class", logging.ErrorClass(err))
 		os.Exit(1)
 	}
+}
+
+// rateLimitFromEnv bounds each client to 20 requests that reach a model per
+// 10 minutes. HAUSY_RATE_LIMIT=off lifts it, for test suites that send many
+// turns from one address.
+func rateLimitFromEnv() []httpapi.Option {
+	if os.Getenv("HAUSY_RATE_LIMIT") == "off" {
+		slog.Warn("rate_limit_off")
+		return nil
+	}
+	return []httpapi.Option{httpapi.WithRateLimit(20, 10*time.Minute)}
 }
 
 // plannerFromEnv reads HAUSY_PLANNER. "jev" plans with Jev under a 6 s

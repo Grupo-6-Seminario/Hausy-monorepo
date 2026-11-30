@@ -151,6 +151,50 @@ test('the landing offers example searches only while the empty composer has focu
   await expect(examples).toBeHidden();
 });
 
+test('the FAQ answers, chats about Hausy and hands a search back to the composer', async ({
+  page,
+}, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const sent: { session_id: string; questions: string[] }[] = [];
+  await page.route('**/api/faq', (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    return route.fulfill({
+      json:
+        sent.length === 1
+          ? { reply: 'Es una garantía que contratás con una aseguradora.', kind: 'answer' }
+          : { reply: 'Eso lo busco en el buscador de arriba.', kind: 'search' },
+    });
+  });
+  await openSearch(page);
+  const faq = page.getByRole('region', { name: 'Preguntas frecuentes' });
+
+  await faq.getByRole('button', { name: '¿Qué es Hausy?' }).click();
+  await expect(faq.getByText(/^Un buscador de alquileres en CABA/)).toBeVisible();
+
+  await faq.getByRole('button', { name: '¿Tenés otra pregunta?' }).click();
+  const chat = faq.getByRole('region', { name: '¿Tenés otra pregunta?' });
+  const field = chat.getByRole('textbox', { name: 'Tu pregunta' });
+  await expect(field).toBeFocused();
+  await chat.getByRole('button', { name: '¿Qué es un seguro de caución?' }).click();
+  await expect(chat.getByText('Es una garantía que contratás con una aseguradora.')).toBeVisible();
+  await field.fill('Busco 2 ambientes en Palermo');
+  await field.press('Enter');
+  await chat.getByRole('button', { name: 'Buscar esto' }).click();
+
+  const composer = page.getByRole('textbox', { name: '¿Qué estás buscando?' });
+  await expect(composer).toHaveValue('Busco 2 ambientes en Palermo');
+  await expect(composer).toBeFocused();
+  expect(sent[1]).toEqual({
+    session_id: sent[0].session_id,
+    questions: ['¿Qué es un seguro de caución?', 'Busco 2 ambientes en Palermo'],
+  });
+  await expectNoOverflow(page);
+  await chat.screenshot({ path: info.outputPath('faq-chat.png'), animations: 'disabled' });
+  expect(errors).toEqual([]);
+});
+
 test('clarification survives reload and resumes the same search', async ({ page }, info) => {
   const question = {
     id: 'rooms-question', request: 'Busco dos habitaciones en Palermo',
@@ -777,4 +821,82 @@ test('a price alert says why on focus or tap, and Escape hides it', async ({ pag
   await page.mouse.click(1, 1);
   await expect(why).toHaveCSS('opacity', '0');
   await expectNoOverflow(page);
+});
+
+test('a question about one card answers in the conversation and leads back to the card', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // ResizeObserver reports a loop as a window error, never a pageerror.
+  await page.addInitScript(() =>
+    window.addEventListener('error', (event) => console.error(`window error: ${event.message}`)),
+  );
+  page.on('console', (message) => {
+    if (message.text().startsWith('window error')) errors.push(message.text());
+  });
+  // The situation chips are the sheet's .criteria the answer hides.
+  await page.route('**/api/eligibility/facts', (route) =>
+    route.fulfill({ json: { facts: factsFixture } }),
+  );
+  const bodies: { listing_id?: string; message?: string }[] = [];
+  await page.route('**/api/agent', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    bodies.push(body);
+    await route.fulfill({
+      json: {
+        reply: body.listing_id
+          ? '**USD 900 de alquiler y $110.000 de expensas.**\nEl aviso no publica un total en una sola moneda.'
+          : 'Una opción en Palermo.',
+        listings: [listing],
+      },
+    });
+  });
+  await openSearch(page);
+  await page.getByRole('textbox').fill('Dos ambientes en Palermo');
+  await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
+  const card = page.locator('#propiedad-1');
+  const ask = card.getByRole('button', { name: 'Preguntar sobre Humboldt 1900' });
+  await ask.click();
+  await expect(card.getByRole('textbox', { name: 'Preguntale a Hausy sobre Humboldt 1900' })).toBeFocused();
+  await expectNoOverflow(page);
+
+  await card.getByRole('button', { name: '¿Cuánto pago por mes?' }).click();
+  const answer = page.getByRole('log').getByText('USD 900 de alquiler y $110.000 de expensas.');
+  await expect(answer).toBeVisible();
+  expect(bodies.at(-1)).toMatchObject({ listing_id: '101', message: '¿Cuánto pago por mes?' });
+  await expect(ask).toBeFocused();
+
+  const sheet = page.getByRole('button', { name: /^(Ver|Ampliar|Bajar) la conversación$/ });
+  const back = page.getByRole('log').getByRole('button', { name: 'Volver a la propiedad' });
+  if (info.project.name === 'mobile') {
+    // The sheet opens to half on the answer alone: no chips, no earlier turn.
+    await expect(sheet).toHaveAccessibleName('Ampliar la conversación');
+    await expect(page.locator('.sheet-body .criteria').first()).toBeHidden();
+    await expect(page.getByRole('log').getByText('Una opción en Palermo.')).toBeHidden();
+    await expect(page.getByRole('log').getByRole('button', { name: 'Ver toda la conversación' })).toBeVisible();
+    // The whole answer reads in the half sheet, not just the question.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const log = document.querySelector('[role="log"]');
+          const reply = log?.querySelector(':scope > li:last-child .agent-reply');
+          if (!log || !reply) return false;
+          const view = log.getBoundingClientRect();
+          const box = reply.getBoundingClientRect();
+          return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+        }),
+      )
+      .toBe(true);
+  }
+  await back.click();
+  await expect(card).toBeFocused();
+  await expect(card.getByText('USD 900 de alquiler y $110.000 de expensas.')).toBeVisible();
+  if (info.project.name === 'mobile') {
+    await expect(sheet).toHaveAccessibleName('Ver la conversación');
+    await expect(page.locator('.sheet-body .criteria').first()).toBeAttached();
+  }
+
+  await card.getByRole('button', { name: 'Ver respuesta sobre Humboldt 1900' }).click();
+  await expect(page.locator('.conversation-turn').last().locator('.message-agent')).toBeFocused();
+  await expectNoOverflow(page);
+  expect(errors).toEqual([]);
 });
