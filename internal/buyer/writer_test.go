@@ -254,15 +254,23 @@ func TestTheModelNeverSeesTheStoredID(t *testing.T) {
 	}
 }
 
-// The price alert is the card's to show: the reply never calls a listing a
-// bargain or a scam.
-func TestTheModelNeverSeesThePriceAlert(t *testing.T) {
+// The price alert and the advertiser's record are the card's to show: the
+// reply never calls a listing a bargain or a scam, nor vouches for who
+// publishes it.
+func TestTheModelNeverSeesTheTrustSignals(t *testing.T) {
 	client := &recordingLLM{}
-	p := buyer.Packet{Intent: "new_search", Shown: []buyer.Result{{Listing: listing.Listing{Rank: 1, URL: "https://ex.test/1"}, PriceAlert: &listing.PriceAlert{BelowMedianPct: 56}}}}
+	listings := 15182
+	p := buyer.Packet{Intent: "new_search", Shown: []buyer.Result{{
+		Listing:    listing.Listing{Rank: 1, URL: "https://ex.test/1", AdvertiserListings: &listings, AdvertiserSince: new(2012), AdvertiserNoProfile: true},
+		PriceAlert: &listing.PriceAlert{BelowMedianPct: 56},
+	}}}
 	if _, err := (buyer.LocalWriter{Client: client}).Write(context.Background(), p, nil); err != nil {
 		t.Fatal(err)
 	}
-	if packet := client.last.Messages[len(client.last.Messages)-1].Content; strings.Contains(packet, "price_alert") {
-		t.Fatalf("want the listing without its price alert, got:\n%s", packet)
+	packet := client.last.Messages[len(client.last.Messages)-1].Content
+	for _, key := range []string{"price_alert", "advertiser_"} {
+		if strings.Contains(packet, key) {
+			t.Fatalf("want the listing without %s, got:\n%s", key, packet)
+		}
 	}
 }

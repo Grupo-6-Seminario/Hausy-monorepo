@@ -68,6 +68,12 @@ type Listing struct {
 	Floor         string   `json:"floor,omitempty"`
 	// Image is the main photo's URL, shown on the result card.
 	Image string `json:"image,omitempty"`
+	// What the portal's microsite says about the agency that publishes it:
+	// how many listings it has active and since when it publishes, or that
+	// the portal shows no profile for it. Nil when it was never read.
+	AdvertiserListings  *int `json:"advertiser_listings,omitempty"`
+	AdvertiserSince     *int `json:"advertiser_since,omitempty"`
+	AdvertiserNoProfile bool `json:"advertiser_no_profile,omitempty"`
 
 	ScrapedAt time.Time `json:"scraped_at"`
 

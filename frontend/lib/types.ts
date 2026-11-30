@@ -86,6 +86,10 @@ export interface Listing {
   qualitative_fit?: 'exact' | 'unconfirmed';
   // Set when the rent is far under similar homes in its barrio, per m².
   price_alert?: { below_median_pct: number };
+  // What the portal's microsite says about who publishes it, when it was read.
+  advertiser_listings?: number;
+  advertiser_since?: number;
+  advertiser_no_profile?: boolean;
 }
 
 export interface Requirement {

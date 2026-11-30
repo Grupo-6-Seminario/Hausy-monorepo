@@ -38,14 +38,16 @@ type Record struct {
 	Review        Review `json:"review"`
 }
 
-// Fingerprint binds a review to searchable content while ignoring the row id
-// and refresh timestamps.
+// Fingerprint binds a review to searchable content while ignoring the row id,
+// refresh timestamps and the advertiser's portal record, which changes with
+// every read of its microsite and is not the listing's content.
 func Fingerprint(item listing.Listing) string {
 	item.ID = 0
 	item.Rank = 0
 	item.ScrapedAt = time.Time{}
 	item.ParsedAt = nil
 	item.ParserModel = ""
+	item.AdvertiserListings, item.AdvertiserSince, item.AdvertiserNoProfile = nil, nil, false
 	data, _ := json.Marshal(item)
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }

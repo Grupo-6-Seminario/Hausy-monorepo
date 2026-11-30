@@ -805,3 +805,28 @@ describe('PropertyCard price alert', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });
+
+describe('PropertyCard advertiser', () => {
+  it("names the advertiser's record on the portal beside its name", () => {
+    render(
+      <PropertyCard listing={{ ...sampleListing, agency: 'Yacoub', advertiser_listings: 15182, advertiser_since: 2012 }} />,
+    );
+    expect(screen.getByText('Zonaprop · Yacoub · 15.182 avisos · desde 2012')).toBeVisible();
+  });
+
+  it('flags an advertiser the portal shows no profile for, and describes why', () => {
+    render(<PropertyCard listing={{ ...sampleListing, agency: 'Juan', advertiser_no_profile: true }} />);
+    expect(
+      screen.getByRole('button', { name: 'Particular sin perfil en Zonaprop' }),
+    ).toHaveAccessibleDescription(
+      'Zonaprop no muestra su historial. No pagues seña sin ver la propiedad.',
+    );
+    expect(screen.getByText('Zonaprop · Juan')).toBeVisible();
+  });
+
+  it('adds nothing for an advertiser never read', () => {
+    render(<PropertyCard listing={sampleListing} />);
+    expect(screen.getByText('Zonaprop · LOUNGE PROPIEDADES S.A.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /sin perfil/ })).toBeNull();
+  });
+});

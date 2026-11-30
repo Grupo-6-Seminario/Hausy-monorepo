@@ -104,3 +104,14 @@ func TestQuoteReplyIsReadPastProseAndFences(t *testing.T) {
 		t.Fatal("a reply with no JSON object must leave the listing pending")
 	}
 }
+
+// The advertiser's portal record changes with every scrape of its microsite
+// and says nothing about the listing's own content, so a review survives it.
+func TestFingerprintIgnoresTheAdvertisersRecord(t *testing.T) {
+	item := listing.Listing{URL: "https://ex.test/1", Description: "Dos ambientes."}
+	read := item
+	read.AdvertiserListings, read.AdvertiserSince, read.AdvertiserNoProfile = new(15182), new(2012), true
+	if quality.Fingerprint(item) != quality.Fingerprint(read) {
+		t.Fatal("want the same fingerprint with and without the advertiser's record")
+	}
+}
