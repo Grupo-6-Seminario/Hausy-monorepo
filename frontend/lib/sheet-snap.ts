@@ -31,10 +31,6 @@ export const FLICK = 0.11;
 
 const order: Snap[] = ['peek', 'half', 'full'];
 
-export function nextSnap(snap: Snap): Snap {
-  return order[(order.indexOf(snap) + 1) % order.length];
-}
-
 // settleSnap picks where a released sheet goes from where it is and how fast
 // it was moving (positive = down): a flick goes to the next snap that way, a
 // slow release to the nearest one.

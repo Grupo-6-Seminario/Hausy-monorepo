@@ -3817,7 +3817,8 @@
  * Landing to workspace (lib/view-transition.ts): Split. The landing fades out
  * in 120ms while the workspace, live underneath, makes its own entrance: the
  * conversation panel slides 24px in from the left in 280ms and the results
- * fade in 200ms after 120ms. Nothing travels between the two views.
+ * fade in 200ms after 120ms. Nothing travels between the two views, except
+ * the phone's composer (below).
  */
 :root[data-morphing]::view-transition-old(root) {
   animation: fade-out 120ms ease-out both;
@@ -3825,6 +3826,38 @@
 
 :root[data-morphing]::view-transition-new(root) {
   animation: fade-in 120ms ease-out both;
+}
+
+/* On a phone the composer leaves the middle of the landing for the bottom
+   dock: it travels there with the sheet's curve instead of fading out in one
+   place and in at another. The landing's tall field and the dock's short one
+   cross-fade inside it, softened by a slight blur. */
+@media (max-width: 640px) {
+  :root[data-morphing] .query-control {
+    view-transition-name: composer;
+  }
+
+  :root[data-morphing]::view-transition-group(composer) {
+    animation-duration: 400ms;
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  :root[data-morphing]::view-transition-old(composer),
+  :root[data-morphing]::view-transition-new(composer) {
+    height: 100%;
+    animation-duration: 200ms;
+  }
+
+  :root[data-morphing]::view-transition-old(composer) {
+    animation-name: composer-out;
+  }
+}
+
+@keyframes composer-out {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+  }
 }
 
 [data-view='workspace'] .conversation-surface {
@@ -4312,6 +4345,7 @@
   }
 
   .site-shell[data-sheet] .sheet-handle {
+    position: relative;
     flex: none;
     padding-top: 6px;
     cursor: grab;
@@ -4331,11 +4365,20 @@
     border-radius: 999px;
     background: var(--input);
     opacity: 0.6;
+    transition:
+      transform 160ms var(--ease),
+      opacity 160ms ease;
+  }
+
+  /* The press shows on the grabber before the sheet moves. */
+  .sheet-handle:active .sheet-grab {
+    opacity: 1;
+    transform: scaleX(1.25);
   }
 
   .sheet-line {
     display: flex;
-    min-height: 44px;
+    min-height: 36px;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -4353,36 +4396,33 @@
     white-space: nowrap;
   }
 
-  .sheet-cycle {
-    display: inline-flex;
+  /* Raised, the chat says what the status line said, and the grabber alone
+     offers to lower it: a second chevron would read as the search line's. */
+  .sheet-panel:not([data-snap='peek']) :is(.sheet-status, .sheet-chevron) {
+    visibility: hidden;
+  }
+
+  .sheet-chevron {
+    width: 18px;
+    height: 18px;
     flex: none;
-    min-height: 44px;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0 0.75rem;
+    margin-right: 0.5rem;
+    color: var(--muted-foreground);
+  }
+
+  /* One target over the whole handle: a tap toggles, a drag moves. */
+  .sheet-toggle {
+    position: absolute;
+    inset: 0;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
     background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    transition:
-      color 140ms ease,
-      transform 140ms var(--ease);
+    cursor: inherit;
   }
 
-  .sheet-cycle:active {
-    transform: scale(0.97);
-  }
-
-  .sheet-cycle svg {
-    width: 16px;
-    height: 16px;
-    transition: transform 200ms var(--ease);
-  }
-
-  .sheet-panel[data-snap='full'] .sheet-cycle svg {
-    transform: rotate(180deg);
+  .sheet-toggle:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
 
   .site-shell[data-sheet] .sheet-body {
@@ -4397,8 +4437,92 @@
     padding: 0.25rem 1rem 0.5rem;
   }
 
-  .site-shell[data-sheet] .criteria {
-    padding: 0 1rem 1rem;
+  /* The search folded into one line; its chips open in place. */
+  .sheet-summary {
+    flex: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sheet-summary-toggle {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+    font-size: 0.875rem;
+    text-align: left;
+    transition: background-color 140ms ease;
+  }
+
+  .sheet-summary-toggle:active {
+    background: var(--muted);
+  }
+
+  .sheet-summary-line {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sheet-summary-more {
+    flex: none;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--muted);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sheet-summary-toggle svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--muted-foreground);
+    transition: transform 200ms var(--ease);
+  }
+
+  .sheet-summary-toggle[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  /* Grid rows 0fr to 1fr: its own height, unmeasured. */
+  .sheet-summary-drawer {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 220ms var(--ease);
+  }
+
+  .sheet-summary-drawer[data-open] {
+    grid-template-rows: 1fr;
+  }
+
+  .sheet-summary-drawer > div {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+
+  .sheet-summary-drawer[data-open] > div {
+    padding-bottom: 0.5rem;
+    opacity: 1;
+  }
+
+  .sheet-summary .criteria {
+    padding: 0 1rem 0.75rem;
+    border-bottom: 0;
+  }
+
+  .sheet-summary .new-search {
+    margin-left: 1rem;
   }
 
   .site-shell[data-sheet] .conversation-log {
@@ -4406,9 +4530,8 @@
     padding: 1rem;
   }
 
-  /* While an answer about a card reads, the sheet shows only it: no chips,
-     no earlier turns. The title stays for screen readers. */
-  .site-shell[data-answer-view] .sheet-body .experience-intro {
+  /* The sheet's title stays for screen readers; the search line names it. */
+  .site-shell[data-sheet] .sheet-body .experience-intro {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -4417,7 +4540,9 @@
     white-space: nowrap;
   }
 
-  .site-shell[data-answer-view] .sheet-body :is(.new-search, .criteria),
+  /* While an answer about a card reads, the sheet shows only it: no search
+     line, no earlier turns. */
+  .site-shell[data-answer-view] .sheet-body .sheet-summary,
   .site-shell[data-answer-view] .conversation-log > :not([data-answer-turn]) {
     display: none;
   }
@@ -4480,6 +4605,15 @@
   /* The composer is always in reach; nothing to return to. */
   .site-shell[data-sheet] .conversation-return {
     display: none;
+  }
+}
+
+/* Reduced motion: the search line opens at once; no turning or stretching. */
+@media (prefers-reduced-motion: reduce) {
+  .sheet-summary-drawer,
+  .sheet-grab,
+  .sheet-summary-toggle svg {
+    transition: none;
   }
 }
 

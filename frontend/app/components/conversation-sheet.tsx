@@ -1,12 +1,14 @@
 'use client';
 
-import { ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
   type PointerEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
 
 import {
@@ -14,7 +16,6 @@ import {
   type DragSample,
   FLICK,
   halfSnap,
-  nextSnap,
   rubberBand,
   settleSnap,
   type Snap,
@@ -23,12 +24,6 @@ import {
 } from '@/lib/sheet-snap';
 import { PHONE, useMediaQuery } from '@/lib/media';
 import { prefersReducedMotion } from '@/lib/utils';
-
-const cycleLabel: Record<Snap, [string, string]> = {
-  peek: ['Ver', 'Ver la conversación'],
-  half: ['Ampliar', 'Ampliar la conversación'],
-  full: ['Bajar', 'Bajar la conversación'],
-};
 
 const SETTLE = 'var(--ease-drawer)';
 
@@ -47,8 +42,9 @@ interface ConversationSheetProps {
 // The phone's conversation sheet. Wider screens, and a phone before results,
 // see its parts in the page as before: every wrapper is `display: contents`.
 // On a phone the panel is moved only by writing its transform: 1:1 under the
-// finger from the handle, then settled on a snap with --ease-drawer. Snaps are
-// React state; positions never are.
+// finger from the handle, then settled on a snap with --ease-drawer. A tap on
+// the handle raises the lowered sheet to half or lowers a raised one. Snaps
+// are React state; positions never are.
 export function ConversationSheet({
   active,
   snap,
@@ -61,7 +57,7 @@ export function ConversationSheet({
   const handleRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
-  const cycleRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const points = useRef<SnapPoints>({ full: 0, half: 0, peek: 0 });
   // Where the panel was last written, and the snap it is settling on.
   const y = useRef(0);
@@ -101,8 +97,9 @@ export function ConversationSheet({
     );
   }
 
-  // The snaps follow the sheet's height and the composer's; a resize jumps
-  // to the current one without animating.
+  // The snaps follow the sheet's height and the composer's. A window resize
+  // jumps to the current snap; a composer that changes height (the interview
+  // strip arriving or leaving) glides the sheet with it, as one surface.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const handle = handleRef.current;
@@ -112,14 +109,42 @@ export function ConversationSheet({
     const shell = panel.closest<HTMLElement>('.site-shell');
     let entered = false;
     let frame = 0;
+    let dockHeight = dockBox.offsetHeight;
+    // A slide waiting for the next frame; a later report keeps it.
+    let gliding = false;
+    // Starts the dock `from` px below its place and slides it home.
+    const slideDock = (from: string, duration: number) => {
+      dockBox.style.transition = 'none';
+      dockBox.style.transform = `translate3d(0, ${from}, 0)`;
+      void dockBox.offsetHeight;
+      dockBox.style.transition = `transform ${duration}ms ${SETTLE}`;
+      dockBox.style.transform = '';
+    };
     const measure = () => {
       const height = panel.offsetHeight;
+      // How much the composer grew since the last report.
+      const grew = dockBox.offsetHeight - dockHeight;
+      dockHeight = dockBox.offsetHeight;
+      // A pixel of rounding as the dock settles into place is not a change.
+      if (entered && Math.abs(grew) > 2 && !prefersReducedMotion()) {
+        gliding = true;
+        // Before this frame paints, a grown dock still sits where it was. A
+        // shrunk one stays put: lifting it would open a gap at the bottom.
+        if (grew > 0) {
+          dockBox.style.transition = 'none';
+          dockBox.style.transform = `translate3d(0, ${grew}px, 0)`;
+        }
+      }
       const peekHeight = handle.offsetHeight + dockBox.offsetHeight;
       const peek = Math.max(0, height - peekHeight);
-      // The chat keeps room to show under the title and chips.
+      // The chat keeps room to show under the search line. An opened
+      // summary does not count: half stays put while the reader looks.
       const log = body?.querySelector('[role="log"]');
+      const drawer = body?.querySelector<HTMLElement>('.sheet-summary-drawer');
       const chatTop = log
-        ? log.getBoundingClientRect().top - panel.getBoundingClientRect().top
+        ? log.getBoundingClientRect().top -
+          panel.getBoundingClientRect().top -
+          (drawer?.offsetHeight ?? 0)
         : 0;
       const half = halfSnap({
         height,
@@ -144,14 +169,28 @@ export function ConversationSheet({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         shell?.style.setProperty('--sheet-peek', `${peekHeight}px`);
-        if (resettle && !drag.current?.active) settle(snapRef.current, 0);
+        const glide = gliding;
+        gliding = false;
+        if (glide) {
+          dockBox.style.transition = `transform 300ms ${SETTLE}`;
+          dockBox.style.transform = '';
+        }
+        if (resettle && !drag.current?.active) {
+          settle(snapRef.current, glide ? 300 : 0);
+        }
       });
       if (!entered) {
-        // It rises into place from below the screen the first time.
+        // It rises into place from below the screen the first time, the
+        // composer with it.
         entered = true;
         write(height);
         void panel.offsetHeight;
         settle(snapRef.current);
+        // Leaving the landing, the view transition carries the composer to
+        // the dock itself (globals.css, "Landing to workspace").
+        if (!prefersReducedMotion() && !document.documentElement.dataset.morphing) {
+          slideDock('100%', 400);
+        }
       }
     };
     measure();
@@ -170,7 +209,7 @@ export function ConversationSheet({
       resize.disconnect();
       cancelAnimationFrame(frame);
       shell?.style.removeProperty('--sheet-peek');
-      for (const box of [panel, body]) {
+      for (const box of [panel, body, dockBox]) {
         box?.style.removeProperty('transform');
         box?.style.removeProperty('transition');
         box?.style.removeProperty('padding-bottom');
@@ -237,11 +276,14 @@ export function ConversationSheet({
     drag.current = null;
     endPress.current();
     if (!state.active) {
-      if (state.frozen) release(settleSnap(y.current, 0, points.current));
+      // A tap that caught a moving sheet settles it; it does not also toggle.
+      if (state.frozen) {
+        suppressClick();
+        release(settleSnap(y.current, 0, points.current));
+      }
       return;
     }
-    dragged.current = true;
-    window.setTimeout(() => (dragged.current = false), 60);
+    suppressClick();
     const velocity = dragVelocity(state.samples);
     const target = settleSnap(y.current, velocity, points.current);
     // A flick lands at about the speed it left the finger: the curve starts
@@ -252,6 +294,12 @@ export function ConversationSheet({
         ? Math.min(400, Math.max(220, (2.25 * distance) / Math.abs(velocity)))
         : 400;
     release(target, duration);
+  }
+
+  // The click that follows a drag or a catch is not a tap.
+  function suppressClick() {
+    dragged.current = true;
+    window.setTimeout(() => (dragged.current = false), 60);
   }
 
   function release(target: Snap, duration?: number) {
@@ -269,7 +317,7 @@ export function ConversationSheet({
         return;
       event.preventDefault();
       if (bodyRef.current?.contains(document.activeElement)) {
-        cycleRef.current?.focus();
+        toggleRef.current?.focus();
       }
       onSnap('peek');
     };
@@ -277,7 +325,7 @@ export function ConversationSheet({
     return () => document.removeEventListener('keydown', lower);
   }, [on, snap, onSnap]);
 
-  const [cycleText, cycleName] = cycleLabel[snap];
+  const raised = snap !== 'peek';
   return (
     <div className="conversation-sheet">
       <div
@@ -303,21 +351,24 @@ export function ConversationSheet({
                 className="sheet-status"
                 aria-live="polite"
                 // The log says it itself once it shows.
-                aria-hidden={snap !== 'peek'}
+                aria-hidden={raised}
               >
                 {status}
               </p>
-              <button
-                ref={cycleRef}
-                type="button"
-                className="sheet-cycle"
-                aria-label={cycleName}
-                onClick={() => onSnap(nextSnap(snap))}
-              >
-                <ChevronUp aria-hidden="true" />
-                {cycleText}
-              </button>
+              <ChevronUp className="sheet-chevron" aria-hidden="true" />
             </div>
+            {/* Covers the whole handle, so a tap anywhere on it toggles; the
+                status stays outside it to keep announcing. */}
+            <button
+              ref={toggleRef}
+              type="button"
+              className="sheet-toggle"
+              aria-label={
+                raised ? 'Bajar la conversación' : 'Ver la conversación'
+              }
+              aria-expanded={raised}
+              onClick={() => onSnap(raised ? 'peek' : 'half')}
+            />
           </div>
         ) : null}
         <div ref={bodyRef} className="sheet-body" inert={on && snap === 'peek'}>
@@ -326,6 +377,50 @@ export function ConversationSheet({
       </div>
       <div ref={dockRef} className="sheet-dock">
         {dock}
+      </div>
+    </div>
+  );
+}
+
+interface SheetSummaryProps {
+  // The criteria in use, joined into the one line that shows.
+  line: string;
+  // How many situation chips the line leaves out.
+  more: number;
+  children: ReactNode;
+}
+
+// The phone sheet's search, folded into one line above the chat. A tap opens
+// its chips in place; the chat keeps the rest of the sheet.
+export function SheetSummary({ line, more, children }: SheetSummaryProps) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="sheet-summary">
+      <button
+        type="button"
+        className="sheet-summary-toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span className="sr-only">Tu búsqueda: </span>
+        <span className="sheet-summary-line">{line}</span>
+        {more > 0 ? (
+          <span className="sheet-summary-more">
+            <span aria-hidden="true">+{more}</span>
+            <span className="sr-only">, y {more} datos de tu situación</span>
+          </span>
+        ) : null}
+        <ChevronDown aria-hidden="true" />
+      </button>
+      <div
+        id={id}
+        className="sheet-summary-drawer"
+        data-open={open ? '' : undefined}
+        inert={!open}
+      >
+        <div>{children}</div>
       </div>
     </div>
   );

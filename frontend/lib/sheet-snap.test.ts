@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   dragVelocity,
   halfSnap,
-  nextSnap,
   rubberBand,
   settleSnap,
   trackDrag,
@@ -37,14 +36,6 @@ describe('settleSnap', () => {
   it('stays at the end it is flicked past', () => {
     expect(settleSnap(-30, -1, points)).toBe('full');
     expect(settleSnap(640, 1, points)).toBe('peek');
-  });
-});
-
-describe('nextSnap', () => {
-  it('cycles peek, half, full and back to peek', () => {
-    expect(nextSnap('peek')).toBe('half');
-    expect(nextSnap('half')).toBe('full');
-    expect(nextSnap('full')).toBe('peek');
   });
 });
 

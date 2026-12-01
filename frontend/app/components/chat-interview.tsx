@@ -301,3 +301,15 @@ export function SituationChips({
     );
   });
 }
+
+// How many chips SituationChips shows for these facts.
+export function situationChipCount(
+  facts: EligibilityFact[],
+  qualification: Qualification,
+  asking: boolean,
+) {
+  return facts.filter(
+    (fact) =>
+      chipNames[fact.name] && (!asking || situationPhrase(qualification, fact)),
+  ).length;
+}
