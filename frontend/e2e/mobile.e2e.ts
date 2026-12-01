@@ -123,7 +123,7 @@ test('the conversation sheet follows the finger, flicks between snaps and can be
   // Slow release: the nearest snap, half.
   await page.mouse.up();
   const half = await settledY(page);
-  await expect(cycle(page)).toHaveAccessibleName('Ampliar la conversación');
+  await expect(cycle(page)).toHaveAccessibleName('Bajar la conversación');
   expect(half).toBeLessThan(peek);
   await page.screenshot({ path: info.outputPath('sheet-half.png') });
 
@@ -163,7 +163,7 @@ test('the conversation sheet follows the finger, flicks between snaps and can be
   );
   await settledY(page);
 
-  // The keyboard: the button cycles, Escape lowers to peek.
+  // The keyboard: the button raises it, Escape lowers to peek.
   await page.getByRole('textbox').focus();
   if (
     (await cycle(page).getAttribute('aria-label')) === 'Ver la conversación'
@@ -207,6 +207,42 @@ test('the phone header has the count and one menu that closes with Escape or out
   await expect(menu).toBeVisible();
   await page.mouse.click(20, 300);
   await expect(menu).toBeHidden();
+});
+
+test('a tap on the handle raises and lowers the sheet, and the search folds into one line', async ({
+  page,
+}, info) => {
+  await search(page);
+  const peek = await settledY(page);
+
+  await cycle(page).tap();
+  const half = await settledY(page);
+  expect(half).toBeLessThan(peek);
+  await expect(cycle(page)).toHaveAccessibleName('Bajar la conversación');
+
+  // Above the chat: the handle and one line of search, not the chips.
+  const above = await page.evaluate(() => {
+    const panel = document.querySelector('.sheet-panel')!;
+    const log = document.querySelector('[role="log"]')!;
+    return log.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+  });
+  expect(above).toBeLessThan(110);
+  const summary = page.getByRole('button', { name: /^Tu búsqueda/ });
+  await expect(summary).toContainText('2 ambientes · Palermo');
+  const chips = page.getByRole('list', { name: 'Criterios que estoy usando' });
+  await expect(chips).not.toBeInViewport();
+  await page.screenshot({ path: info.outputPath('sheet-half-folded.png') });
+
+  // Opened in place, the chips show and the sheet stays where it was.
+  await summary.tap();
+  await expect(chips).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Empezar de nuevo' })).toBeVisible();
+  expect(Math.round(await settledY(page))).toBe(Math.round(half));
+  await page.screenshot({ path: info.outputPath('sheet-half-open.png') });
+
+  await cycle(page).tap();
+  expect(Math.round(await settledY(page))).toBe(Math.round(peek));
+  await expect(cycle(page)).toHaveAccessibleName('Ver la conversación');
 });
 
 test('at 320px the header and the sheet fit without horizontal scroll', async ({

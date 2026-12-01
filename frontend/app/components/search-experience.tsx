@@ -49,7 +49,7 @@ import { morph } from '@/lib/view-transition';
 import { AgentReply, useDrainedText } from './agent-reply';
 import { BrandLink } from './brand-link';
 import { ColumnResizer } from './column-resizer';
-import { ConversationSheet } from './conversation-sheet';
+import { ConversationSheet, SheetSummary } from './conversation-sheet';
 import { LandingDiscovery, LandingFunnel } from './landing-discovery';
 import { PromptLuminary } from './prompt-luminary';
 import {
@@ -61,7 +61,12 @@ import {
 import { contactLabel } from './property-card';
 import { PropertyList } from './property-list';
 import { QualificationPanel } from './qualification-panel';
-import { ChatInterview, interviewOrder, SituationChips } from './chat-interview';
+import {
+  ChatInterview,
+  interviewOrder,
+  SituationChips,
+  situationChipCount,
+} from './chat-interview';
 import { SituationInterview, summarizeSituation } from './situation-interview';
 import { ThemeToggle } from './theme-toggle';
 
@@ -998,6 +1003,51 @@ function SearchWorkspace() {
       />
     ) : null;
 
+  // A chip being removed leaves at once; it returns if the backend keeps it.
+  const shownCriteria = criteria(requirements).filter(
+    (chip) => chip.label !== pending?.removal?.label,
+  );
+  // The criteria and situation chips: in the page on wide screens, folded
+  // into one line in the phone sheet.
+  const chipLists = (
+    <>
+      {requirements.length > 0 ? (
+        <ul className="criteria" aria-label="Criterios que estoy usando">
+          {shownCriteria.map((chip) => (
+            <li key={chip.label}>
+              <button
+                type="button"
+                className="criterion"
+                aria-label={`Quitar ${chip.label}`}
+                aria-disabled={isWorking}
+                onClick={(event) => removeCriterion(chip, event.currentTarget)}
+              >
+                {chip.label}
+                <X aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {factsState.kind === 'ready' ? (
+        <ul className="criteria situation-list" aria-label="Tu situación">
+          <SituationChips
+            facts={factsState.facts}
+            qualification={shownQualification}
+            asking={interview.open}
+            onAsk={(fact) => openInterview([fact])}
+          />
+        </ul>
+      ) : null}
+    </>
+  );
+  const newSearch = (
+    <button type="button" className="new-search" onClick={startOver}>
+      Empezar de nuevo
+    </button>
+  );
+
   return (
     <main
       ref={shellRef}
@@ -1236,13 +1286,8 @@ function SearchWorkspace() {
                     : 'Encontrá dónde podés alquilar'}
               </h1>
               {isWorkspace && (hasSearched || !asking) ? (
-                <button
-                  type="button"
-                  className="new-search"
-                  onClick={startOver}
-                >
-                  Empezar de nuevo
-                </button>
+                // The phone sheet keeps it inside the folded search.
+                sheetOn ? null : newSearch
               ) : (
                 <p className="hero-subtitle">
                   {clarification
@@ -1254,44 +1299,28 @@ function SearchWorkspace() {
 
             {isWorkspace && (hasSearched || !asking) ? (
               <div className="conversation-panel">
-                {requirements.length > 0 ? (
-                  <ul
-                    className="criteria"
-                    aria-label="Criterios que estoy usando"
+                {sheetOn ? (
+                  <SheetSummary
+                    line={
+                      shownCriteria.map((chip) => chip.label).join(' · ') ||
+                      'Sin criterios todavía'
+                    }
+                    more={
+                      factsState.kind === 'ready'
+                        ? situationChipCount(
+                            factsState.facts,
+                            shownQualification,
+                            interview.open,
+                          )
+                        : 0
+                    }
                   >
-                    {criteria(requirements)
-                      // A chip being removed leaves at once; it returns if the
-                      // backend keeps it.
-                      .filter((chip) => chip.label !== pending?.removal?.label)
-                      .map((chip) => (
-                        <li key={chip.label}>
-                          <button
-                            type="button"
-                            className="criterion"
-                            aria-label={`Quitar ${chip.label}`}
-                            aria-disabled={isWorking}
-                            onClick={(event) =>
-                              removeCriterion(chip, event.currentTarget)
-                            }
-                          >
-                            {chip.label}
-                            <X aria-hidden="true" />
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                ) : null}
-
-                {factsState.kind === 'ready' ? (
-                  <ul className="criteria situation-list" aria-label="Tu situación">
-                    <SituationChips
-                      facts={factsState.facts}
-                      qualification={shownQualification}
-                      asking={interview.open}
-                      onAsk={(fact) => openInterview([fact])}
-                    />
-                  </ul>
-                ) : null}
+                    {chipLists}
+                    {newSearch}
+                  </SheetSummary>
+                ) : (
+                  chipLists
+                )}
 
                 <ol
                   className="conversation-log"

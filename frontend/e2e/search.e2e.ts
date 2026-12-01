@@ -865,12 +865,12 @@ test('a question about one card answers in the conversation and leads back to th
   expect(bodies.at(-1)).toMatchObject({ listing_id: '101', message: '¿Cuánto pago por mes?' });
   await expect(ask).toBeFocused();
 
-  const sheet = page.getByRole('button', { name: /^(Ver|Ampliar|Bajar) la conversación$/ });
+  const sheet = page.getByRole('button', { name: /^(Ver|Bajar) la conversación$/ });
   const back = page.getByRole('log').getByRole('button', { name: 'Volver a la propiedad' });
   if (info.project.name === 'mobile') {
-    // The sheet opens to half on the answer alone: no chips, no earlier turn.
-    await expect(sheet).toHaveAccessibleName('Ampliar la conversación');
-    await expect(page.locator('.sheet-body .criteria').first()).toBeHidden();
+    // The sheet opens to half on the answer alone: no search line, no earlier turn.
+    await expect(sheet).toHaveAccessibleName('Bajar la conversación');
+    await expect(page.locator('.sheet-summary')).toBeHidden();
     await expect(page.getByRole('log').getByText('Una opción en Palermo.')).toBeHidden();
     await expect(page.getByRole('log').getByRole('button', { name: 'Ver toda la conversación' })).toBeVisible();
     // The whole answer reads in the half sheet, not just the question.

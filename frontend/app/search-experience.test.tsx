@@ -1498,7 +1498,7 @@ describe('the phone workspace', () => {
     expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
   });
 
-  it('cycles the sheet from its button, lowers it on Escape and keeps the hidden part out of reach', async () => {
+  it('toggles the sheet from its handle, lowers it on Escape and keeps the hidden part out of reach', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       'fetch',
@@ -1513,19 +1513,59 @@ describe('the phone workspace', () => {
     expect(screen.getByRole('log').closest('[inert]')).not.toBeNull();
     expect(screen.getByText('Una opción en Palermo.', { selector: '.sheet-status' })).toBeVisible();
 
-    await user.click(sheetButton());
-    expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
-    expect(screen.getByRole('log').closest('[inert]')).toBeNull();
+    // A tap raises the lowered sheet to half and lowers a raised one.
     await user.click(sheetButton());
     expect(sheetButton()).toHaveAccessibleName('Bajar la conversación');
+    expect(sheetButton()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('log').closest('[inert]')).toBeNull();
     await user.click(sheetButton());
     expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
+    expect(sheetButton()).toHaveAttribute('aria-expanded', 'false');
 
     await user.click(sheetButton());
     await user.click(screen.getByRole('textbox'));
     await user.keyboard('{Escape}');
     expect(sheetButton()).toHaveAccessibleName('Ver la conversación');
     expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('folds the search into one line above the chat, opened in place', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      withFacts(
+        vi.fn().mockResolvedValue(
+          Response.json({
+            reply: 'Una opción en Palermo.',
+            listings: [{ ...sampleListing, rank: 1 }],
+            requirements: [
+              { type: 'neighborhood', value: 'palermo' },
+              { type: 'amenity', value: 'cochera' },
+            ],
+          }),
+        ),
+      ),
+    );
+    render(<SearchExperience />);
+    await user.type(screen.getByRole('textbox'), 'Palermo{Enter}');
+    await screen.findByText('Una opción en Palermo.');
+    await user.click(sheetButton());
+
+    const summary = screen.getByRole('button', { name: /^Tu búsqueda/ });
+    expect(summary).toHaveTextContent('Palermo · Con cochera');
+    expect(summary).toHaveAttribute('aria-expanded', 'false');
+    const chips = screen.getByRole('list', { name: 'Criterios que estoy usando' });
+    expect(chips.closest('[inert]')).not.toBeNull();
+
+    await user.click(summary);
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
+    expect(chips.closest('[inert]')).toBeNull();
+    expect(
+      screen.getAllByRole('button', { name: 'Empezar de nuevo' }),
+    ).toHaveLength(1);
+    expect(chips).toContainElement(
+      screen.getByRole('button', { name: 'Quitar Con cochera' }),
+    );
   });
 
   // Seen live: replies open with "## Mi lectura", which says nothing at peek.
@@ -1596,7 +1636,7 @@ describe('the phone workspace', () => {
 
     await user.type(screen.getByRole('textbox'), 'Con balcón{Enter}');
     expect(await screen.findByText('Buscando en avisos de CABA', { selector: '.sheet-status' })).toBeVisible();
-    expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+    expect(sheetButton()).toHaveAccessibleName('Bajar la conversación');
 
     await user.keyboard('{Escape}');
     finish?.(answer('Sumé balcón.'));
@@ -1834,7 +1874,7 @@ describe('a question about one card', () => {
       }));
     });
 
-    const sheetButton = () => screen.getByRole('button', { name: /^(Ver|Ampliar|Bajar) la conversación$/ });
+    const sheetButton = () => screen.getByRole('button', { name: /^(Ver|Bajar) la conversación$/ });
 
     it('opens the sheet to half on the answer alone, until the reader goes back', async () => {
       const user = userEvent.setup();
@@ -1842,14 +1882,14 @@ describe('a question about one card', () => {
       conversation();
       await askAboutTheCard(user);
 
-      expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+      expect(sheetButton()).toHaveAccessibleName('Bajar la conversación');
       expect(lastTurn().getByRole('button', { name: 'Ver toda la conversación' })).toBeVisible();
 
       await user.click(lastTurn().getByRole('button', { name: 'Ver toda la conversación' }));
       expect(lastTurn().queryByRole('button', { name: 'Ver toda la conversación' })).toBeNull();
 
       await user.click(screen.getByRole('button', { name: 'Ver respuesta sobre Humboldt 1900' }));
-      expect(sheetButton()).toHaveAccessibleName('Ampliar la conversación');
+      expect(sheetButton()).toHaveAccessibleName('Bajar la conversación');
       expect(lastTurn().getByRole('button', { name: 'Ver toda la conversación' })).toBeVisible();
 
       await user.click(lastTurn().getByRole('button', { name: 'Volver a la propiedad' }));
