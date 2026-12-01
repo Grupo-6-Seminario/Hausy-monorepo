@@ -5,7 +5,8 @@
 // browser view transition, so the landing fades out while the workspace makes
 // its own entrance: the conversation panel slides in from the left and the
 // results fade in after it (CSS, "Landing to workspace" in `app/globals.css`,
-// keyed on `data-morphing` on `<html>` while it runs). Follow-ups are frequent
+// keyed on `data-morphing` on `<html>` while it runs). On a phone the composer
+// travels from the landing to its dock at the bottom. Follow-ups are frequent
 // and never use it: their new content fades in where it lands.
 //
 // Where the browser cannot animate views, or the reader asked for reduced

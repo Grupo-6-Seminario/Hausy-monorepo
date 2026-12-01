@@ -414,7 +414,8 @@ test('sending fades the landing out while the workspace slides in', async ({
   const animations = pageAnimations(page);
   await page.getByRole('search').getByRole('button', { name: /^(Buscar|Sumar)$/ }).click();
 
-  // Split: only the page cross-fades; nothing travels between the views.
+  // Split: the page cross-fades. Only on a phone does one thing travel: the
+  // composer, from the middle of the landing to the dock at the bottom.
   const names = await layers;
   expect(names).toEqual(
     expect.arrayContaining([
@@ -422,7 +423,9 @@ test('sending fades the landing out while the workspace slides in', async ({
       '::view-transition-new(root)',
     ]),
   );
-  expect(names.filter((name) => !name.includes('(root)'))).toEqual([]);
+  expect(
+    [...new Set(names.filter((name) => !name.includes('(root)')).map((name) => name.replace(/^.*\(|\)$/g, '')))],
+  ).toEqual(info.project.name === 'mobile' ? ['composer'] : []);
   // The panel slides in for 280ms; the results fade in for 200ms after 120ms.
   // A phone has no panel column: its conversation rises as a sheet instead
   // (e2e/mobile.e2e.ts).

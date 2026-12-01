@@ -3817,7 +3817,8 @@
  * Landing to workspace (lib/view-transition.ts): Split. The landing fades out
  * in 120ms while the workspace, live underneath, makes its own entrance: the
  * conversation panel slides 24px in from the left in 280ms and the results
- * fade in 200ms after 120ms. Nothing travels between the two views.
+ * fade in 200ms after 120ms. Nothing travels between the two views, except
+ * the phone's composer (below).
  */
 :root[data-morphing]::view-transition-old(root) {
   animation: fade-out 120ms ease-out both;
@@ -3825,6 +3826,38 @@
 
 :root[data-morphing]::view-transition-new(root) {
   animation: fade-in 120ms ease-out both;
+}
+
+/* On a phone the composer leaves the middle of the landing for the bottom
+   dock: it travels there with the sheet's curve instead of fading out in one
+   place and in at another. The landing's tall field and the dock's short one
+   cross-fade inside it, softened by a slight blur. */
+@media (max-width: 640px) {
+  :root[data-morphing] .query-control {
+    view-transition-name: composer;
+  }
+
+  :root[data-morphing]::view-transition-group(composer) {
+    animation-duration: 400ms;
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  :root[data-morphing]::view-transition-old(composer),
+  :root[data-morphing]::view-transition-new(composer) {
+    height: 100%;
+    animation-duration: 200ms;
+  }
+
+  :root[data-morphing]::view-transition-old(composer) {
+    animation-name: composer-out;
+  }
+}
+
+@keyframes composer-out {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+  }
 }
 
 [data-view='workspace'] .conversation-surface {
@@ -4423,6 +4456,11 @@
     cursor: pointer;
     font-size: 0.875rem;
     text-align: left;
+    transition: background-color 140ms ease;
+  }
+
+  .sheet-summary-toggle:active {
+    background: var(--muted);
   }
 
   .sheet-summary-line {

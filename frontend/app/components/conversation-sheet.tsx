@@ -97,8 +97,9 @@ export function ConversationSheet({
     );
   }
 
-  // The snaps follow the sheet's height and the composer's; a resize jumps
-  // to the current one without animating.
+  // The snaps follow the sheet's height and the composer's. A window resize
+  // jumps to the current snap; a composer that changes height (the interview
+  // strip arriving or leaving) glides the sheet with it, as one surface.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const handle = handleRef.current;
@@ -108,8 +109,32 @@ export function ConversationSheet({
     const shell = panel.closest<HTMLElement>('.site-shell');
     let entered = false;
     let frame = 0;
+    let dockHeight = dockBox.offsetHeight;
+    // A slide waiting for the next frame; a later report keeps it.
+    let gliding = false;
+    // Starts the dock `from` px below its place and slides it home.
+    const slideDock = (from: string, duration: number) => {
+      dockBox.style.transition = 'none';
+      dockBox.style.transform = `translate3d(0, ${from}, 0)`;
+      void dockBox.offsetHeight;
+      dockBox.style.transition = `transform ${duration}ms ${SETTLE}`;
+      dockBox.style.transform = '';
+    };
     const measure = () => {
       const height = panel.offsetHeight;
+      // How much the composer grew since the last report.
+      const grew = dockBox.offsetHeight - dockHeight;
+      dockHeight = dockBox.offsetHeight;
+      // A pixel of rounding as the dock settles into place is not a change.
+      if (entered && Math.abs(grew) > 2 && !prefersReducedMotion()) {
+        gliding = true;
+        // Before this frame paints, a grown dock still sits where it was. A
+        // shrunk one stays put: lifting it would open a gap at the bottom.
+        if (grew > 0) {
+          dockBox.style.transition = 'none';
+          dockBox.style.transform = `translate3d(0, ${grew}px, 0)`;
+        }
+      }
       const peekHeight = handle.offsetHeight + dockBox.offsetHeight;
       const peek = Math.max(0, height - peekHeight);
       // The chat keeps room to show under the search line. An opened
@@ -144,14 +169,28 @@ export function ConversationSheet({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         shell?.style.setProperty('--sheet-peek', `${peekHeight}px`);
-        if (resettle && !drag.current?.active) settle(snapRef.current, 0);
+        const glide = gliding;
+        gliding = false;
+        if (glide) {
+          dockBox.style.transition = `transform 300ms ${SETTLE}`;
+          dockBox.style.transform = '';
+        }
+        if (resettle && !drag.current?.active) {
+          settle(snapRef.current, glide ? 300 : 0);
+        }
       });
       if (!entered) {
-        // It rises into place from below the screen the first time.
+        // It rises into place from below the screen the first time, the
+        // composer with it.
         entered = true;
         write(height);
         void panel.offsetHeight;
         settle(snapRef.current);
+        // Leaving the landing, the view transition carries the composer to
+        // the dock itself (globals.css, "Landing to workspace").
+        if (!prefersReducedMotion() && !document.documentElement.dataset.morphing) {
+          slideDock('100%', 400);
+        }
       }
     };
     measure();
@@ -170,7 +209,7 @@ export function ConversationSheet({
       resize.disconnect();
       cancelAnimationFrame(frame);
       shell?.style.removeProperty('--sheet-peek');
-      for (const box of [panel, body]) {
+      for (const box of [panel, body, dockBox]) {
         box?.style.removeProperty('transform');
         box?.style.removeProperty('transition');
         box?.style.removeProperty('padding-bottom');
